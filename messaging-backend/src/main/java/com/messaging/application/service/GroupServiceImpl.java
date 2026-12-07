@@ -92,6 +92,7 @@ public class GroupServiceImpl implements GroupService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<GroupResponse> getUserGroups(Long userId, int page, int size) {
         // Previously always used findUserGroups(), which never looked at ChatUserPreference at
         // all - clearing or deleting a group (see MessageServiceImpl.clearChat/deleteChat) had
@@ -103,6 +104,7 @@ public class GroupServiceImpl implements GroupService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<GroupResponse> getClearedGroups(Long userId, int page, int size) {
         return groupRepository.findClearedUserGroups(userId, PageRequest.of(page, size)).stream()
                 .map(group -> mapToResponse(group, userId))
@@ -110,6 +112,7 @@ public class GroupServiceImpl implements GroupService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<GroupResponse> getDeletedGroups(Long userId, int page, int size) {
         return groupRepository.findDeletedUserGroups(userId, PageRequest.of(page, size)).stream()
                 .map(group -> mapToResponse(group, userId))
@@ -117,6 +120,7 @@ public class GroupServiceImpl implements GroupService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public GroupResponse getGroupDetails(Long requesterId, Long groupId) {
         Group group = groupRepository.findById(groupId)
                 .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
