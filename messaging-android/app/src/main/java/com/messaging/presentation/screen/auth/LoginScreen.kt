@@ -1,5 +1,8 @@
 package com.messaging.presentation.screen.auth
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.messaging.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -70,21 +73,11 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Branding Icon
-            Surface(
-                modifier = Modifier.size(72.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 0.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Send,
-                        contentDescription = "Logo",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-            }
+            Image(
+                painter = painterResource(R.drawable.ic_app_logo),
+                contentDescription = "Messaging app logo",
+                modifier = Modifier.size(72.dp)
+            )
 
             Spacer(modifier = Modifier.height(20.dp))
 

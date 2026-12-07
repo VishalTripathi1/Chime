@@ -19,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class GroupReadIntegrationTest {
     @Autowired GroupService service;
+    @Autowired com.messaging.infrastructure.repository.GroupRepository groups;
+    @Autowired com.messaging.infrastructure.repository.MessageRepository messages;
     @Autowired UserRepository users;
     @Autowired ChatUserPreferenceRepository preferences;
 
@@ -73,6 +75,27 @@ class GroupReadIntegrationTest {
         service.removeMember(member.getId(), group.getId(), member.getId());
         assertThat(service.getGroupDetails(owner.getId(), group.getId()).getMembers())
                 .anyMatch(com.messaging.domain.dto.response.GroupMemberResponse::isAdmin);
+    }
+
+    @Test
+    void onlyAdminsCanCloseGroupAndEveryMembershipIsRevoked() {
+        User admin = user("deleteAdmin");
+        User member = user("deleteMember");
+        User third = user("deleteThird");
+        var group = service.createGroup(admin.getId(), new GroupCreateRequest("Delete me", "", List.of(member.getId(), third.getId())));
+        org.junit.jupiter.api.Assertions.assertThrows(com.messaging.presentation.exception.BadRequestException.class,
+                () -> service.deleteGroup(member.getId(), group.getId()));
+        assertThat(service.getGroupDetails(member.getId(), group.getId()).getMemberCount()).isEqualTo(3);
+        service.deleteGroup(admin.getId(), group.getId());
+        assertThat(groups.findById(group.getId()).orElseThrow().getIsActive()).isFalse();
+        for (User formerMember : List.of(admin, member, third)) {
+            assertThat(messages.isUserInGroup(group.getId(), formerMember.getId())).isFalse();
+            assertThat(service.getUserGroups(formerMember.getId(), 0, 20)).isEmpty();
+            org.junit.jupiter.api.Assertions.assertThrows(com.messaging.presentation.exception.BadRequestException.class,
+                    () -> service.getGroupDetails(formerMember.getId(), group.getId()));
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(com.messaging.presentation.exception.BadRequestException.class,
+                () -> service.addMembers(admin.getId(), group.getId(), List.of(member.getId())));
     }
 
     private User user(String name) {

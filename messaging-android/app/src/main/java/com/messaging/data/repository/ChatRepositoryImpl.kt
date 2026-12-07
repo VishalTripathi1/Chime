@@ -1058,6 +1058,15 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteGroup(groupId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = chatApiService.deleteGroup(groupId)
+            if (!response.isSuccessful) throw Exception(parseErrorMessage(response, "Couldn't delete group"))
+            messageDao.deleteMessagesForGroup(groupId)
+            chatDao.deleteChat(-groupId)
+        }
+    }
+
     override suspend fun setGroupMemberAdmin(groupId: Long, userId: Long, admin: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val response = chatApiService.setGroupMemberAdmin(groupId, userId, admin)

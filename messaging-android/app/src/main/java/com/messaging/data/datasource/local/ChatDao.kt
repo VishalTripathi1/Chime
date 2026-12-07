@@ -104,7 +104,7 @@ interface ChatDao {
      * the caller picks the wholesale delete when the server returned nothing. Callers must key the
      * decision on HTTP success, never on the list being empty, or a failed request wipes the cache.
      *
-     * Both variants spare any chat that holds local messages, for two reasons. The server hides
+     * Private-chat variants spare chats that hold local messages, for two reasons. The server hides
      * message-less chats from /chats (see ChatRepository.findUserChatsExcludingArchived), so a chat
      * the user has only just opened is legitimately absent from the response and must not be
      * deleted out from under them; and a conversation with history should never lose that history
@@ -124,15 +124,15 @@ interface ChatDao {
     )
     fun deleteAllStalePrivateChats()
 
+    // A complete successful group list is authoritative, including groups closed by admins.
+    // Cached history must not keep a deleted group visible.
     @Query(
-        "DELETE FROM chats WHERE isGroup = 1 AND id NOT IN (:serverChatIds) " +
-        "AND id NOT IN (SELECT DISTINCT -groupId FROM messages WHERE groupId IS NOT NULL)"
+        "DELETE FROM chats WHERE isGroup = 1 AND id NOT IN (:serverChatIds)"
     )
     fun deleteStaleGroupChatsNotIn(serverChatIds: List<Long>)
 
     @Query(
-        "DELETE FROM chats WHERE isGroup = 1 " +
-        "AND id NOT IN (SELECT DISTINCT -groupId FROM messages WHERE groupId IS NOT NULL)"
+        "DELETE FROM chats WHERE isGroup = 1"
     )
     fun deleteAllStaleGroupChats()
 

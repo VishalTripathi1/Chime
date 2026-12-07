@@ -70,6 +70,9 @@ interface ChatApiService {
     @GET("v1/users/all")
     suspend fun getAllUsers(): Response<List<UserResponse>>
 
+    @DELETE("v1/groups/{groupId}")
+    suspend fun deleteGroup(@Path("groupId") groupId: Long): Response<Unit>
+
     // Group Chat API
     @POST("v1/groups")
     suspend fun createGroup(

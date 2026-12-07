@@ -39,7 +39,7 @@ class MessageServiceImplTest {
     private MessageServiceImpl messageService;
 
     @Test
-    void deleteChat_groupAdminShouldBeAllowedToDeleteGroup() {
+    void deleteChat_groupAdminOnlyHidesOwnConversation() {
         Long adminId = 2L;
         Long groupId = 5L;
         User creator = User.builder().id(1L).username("creator").build();
@@ -64,5 +64,16 @@ class MessageServiceImplTest {
         // Should NOT delete messages or group
         verify(messageRepository, never()).deleteByGroupId(anyLong());
         verify(groupRepository, never()).delete(any());
+    }
+    @Test
+    void closedGroupRejectsFormerMembersEditingOrDeletingMessages() {
+        var author = User.builder().id(7L).build();
+        var group = Group.builder().id(10L).isActive(false).build();
+        var message = com.messaging.domain.entity.Message.builder().id(20L).sender(author).group(group).build();
+        when(messageRepository.findById(20L)).thenReturn(Optional.of(message));
+        when(messageRepository.isUserInGroup(10L, 7L)).thenReturn(false);
+        assertThrows(BadRequestException.class, () -> messageService.editMessage(7L, 20L, "changed"));
+        assertThrows(BadRequestException.class, () -> messageService.deleteMessage(7L, 20L));
+        verify(messageRepository, never()).save(any());
     }
 }

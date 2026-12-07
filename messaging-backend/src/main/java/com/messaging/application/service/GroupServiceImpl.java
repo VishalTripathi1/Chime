@@ -169,6 +169,18 @@ public class GroupServiceImpl implements GroupService {
         if (remaining.isEmpty()) { group.setIsActive(false); groupRepository.save(group); }
     }
 
+    @Override
+    @Transactional
+    public void deleteGroup(Long requesterId, Long groupId) {
+        Group group = lockGroup(groupId);
+        requireAdmin(groupId, requesterId);
+        // Keep the group row for message foreign keys, but revoke every membership.
+        // History, search and sending all require membership.
+        groupMemberRepository.deleteAll(groupMemberRepository.findByGroupId(groupId));
+        group.setIsActive(false);
+        groupRepository.save(group);
+    }
+
     private Group lockGroup(Long groupId) {
         return groupRepository.findForUpdate(groupId)
                 .orElseThrow(() -> new ResourceNotFoundException("Group not found"));

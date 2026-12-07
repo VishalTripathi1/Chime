@@ -78,6 +78,12 @@ class GroupInfoViewModel @Inject constructor(
         _group.value = chatRepository.getGroupDetails(groupId).getOrThrow()
     }
 
+    fun deleteGroup(forEveryone: Boolean) = change {
+        if (forEveryone) chatRepository.deleteGroup(groupId).getOrThrow()
+        else chatRepository.deleteChat(-groupId).getOrThrow()
+        _leftGroup.value = true
+    }
+
     fun leaveGroup() = change {
         chatRepository.removeGroupMember(groupId, currentUserId).getOrThrow()
         _leftGroup.value = true

@@ -68,6 +68,14 @@ public class GroupController {
         return ResponseEntity.ok(group);
     }
 
+    @DeleteMapping("/{groupId}")
+    public ResponseEntity<Void> deleteGroup(
+            @AuthenticationPrincipal CustomUserPrincipal principal,
+            @PathVariable("groupId") Long groupId) {
+        groupService.deleteGroup(principal.getId(), groupId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/{groupId}")
     public ResponseEntity<GroupResponse> updateGroup(
             @AuthenticationPrincipal CustomUserPrincipal principal,

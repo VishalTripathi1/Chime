@@ -1,6 +1,9 @@
 package com.messaging.presentation.screen.splash
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.messaging.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -67,23 +70,11 @@ fun SplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Surface(
-                modifier = Modifier
-                    .size(100.dp)
-                    .scale(scale),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 12.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Send,
-                        contentDescription = "App Logo",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                }
-            }
+            Image(
+                painter = painterResource(R.drawable.ic_app_logo),
+                contentDescription = "Messaging app logo",
+                modifier = Modifier.size(100.dp)
+            )
 
             Spacer(modifier = Modifier.height(24.dp))
 

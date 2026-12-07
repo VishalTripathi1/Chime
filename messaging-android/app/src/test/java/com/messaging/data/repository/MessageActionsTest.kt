@@ -71,4 +71,22 @@ class MessageActionsTest {
         assertTrue(repository.removeReaction(5).isFailure)
         verify(messages, never()).insertMessage(any())
     }
+    @Test fun groupDeletionClearsLocalDataOnlyAfterServerSuccess() = runBlocking<Unit> {
+        whenever(api.deleteGroup(7)).thenReturn(Response.error(403, "denied".toResponseBody()))
+        assertTrue(repository.deleteGroup(7).isFailure)
+        verifyNoInteractions(chats)
+        verify(messages, never()).deleteMessagesForGroup(any())
+        whenever(api.deleteGroup(7)).thenReturn(Response.success(Unit))
+        assertTrue(repository.deleteGroup(7).isSuccess)
+        verify(messages).deleteMessagesForGroup(7)
+        verify(chats).deleteChat(-7)
+    }
+
+    @Test fun deleteGroupForMeUsesOnlyPersonalChatDeletion() = runBlocking<Unit> {
+        whenever(api.deleteChat(-7)).thenReturn(Response.success(Unit))
+        assertTrue(repository.deleteChat(-7).isSuccess)
+        verify(api, never()).deleteGroup(any())
+        verify(messages).deleteMessagesForGroup(7)
+        verify(chats).deleteChat(-7)
+    }
 }

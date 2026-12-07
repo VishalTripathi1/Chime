@@ -30,6 +30,8 @@ fun GroupInfoScreen(navController: NavController, viewModel: GroupInfoViewModel 
     val contacts by viewModel.addableContacts.collectAsState()
     val selected by viewModel.selectedNewMemberIds.collectAsState()
     var editing by remember { mutableStateOf(false) }
+    var deleteOptions by remember { mutableStateOf(false) }
+    var deleteForEveryone by remember { mutableStateOf<Boolean?>(null) }
     var leaving by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf<GroupMemberResponse?>(null) }
@@ -101,6 +103,11 @@ fun GroupInfoScreen(navController: NavController, viewModel: GroupInfoViewModel 
                 }
                 item {
                     Divider(Modifier.padding(vertical = 16.dp))
+                    if (current.isAdmin) TextButton(onClick = { deleteOptions = true }, enabled = !busy,
+                        modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(8.dp)); Text("Delete group", color = MaterialTheme.colorScheme.error)
+                    }
                     TextButton(onClick = { leaving = true }, enabled = !busy, modifier = Modifier.padding(horizontal = 16.dp)) {
                         Icon(Icons.Default.ExitToApp, null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(8.dp)); Text("Leave group", color = MaterialTheme.colorScheme.error)
@@ -137,6 +144,29 @@ fun GroupInfoScreen(navController: NavController, viewModel: GroupInfoViewModel 
                     }, enabled = !busy) { Text("Remove member", color = MaterialTheme.colorScheme.error) }
                 }
             }, dismissButton = { TextButton(onClick = { managing = null }) { Text("Cancel") } })
+    }
+
+    if (deleteOptions) AlertDialog(onDismissRequest = { deleteOptions = false },
+        title = { Text("Delete group") },
+        text = { Text("Choose whether to remove this conversation from your list or close the group for everyone.") },
+        confirmButton = {
+            Column {
+                TextButton(onClick = { deleteOptions = false; deleteForEveryone = false }) { Text("Delete from my chat list") }
+                TextButton(onClick = { deleteOptions = false; deleteForEveryone = true }) {
+                    Text("Delete for everyone", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }, dismissButton = { TextButton(onClick = { deleteOptions = false }) { Text("Cancel") } })
+
+    deleteForEveryone?.let { everyone ->
+        AlertDialog(onDismissRequest = { if (!busy) deleteForEveryone = null },
+            title = { Text(if (everyone) "Delete group for everyone?" else "Delete from your chat list?") },
+            text = { Text(if (everyone)
+                "This closes the group for all members. Nobody can send new messages or access its history through the app. This cannot be undone. Previously downloaded files and offline copies are not erased."
+                else "This removes the conversation and its messages from your device. You remain a member, and new messages can bring the group back. Other members are not affected.") },
+            confirmButton = { TextButton(onClick = { deleteForEveryone = null; viewModel.deleteGroup(everyone) }, enabled = !busy) {
+                Text(if (everyone) "Delete for everyone" else "Delete for me", color = MaterialTheme.colorScheme.error)
+            } }, dismissButton = { TextButton(onClick = { deleteForEveryone = null }, enabled = !busy) { Text("Cancel") } })
     }
 
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("Leave this group?") },

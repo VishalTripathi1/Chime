@@ -57,6 +57,17 @@ class GroupEndpointSecurityTest {
         verify(groups).setMemberAdmin(7L, 10L, 8L, false);
     }
 
+    @Test void groupDeletionRequiresAuthenticationAndUsesRequesterIdentity() throws Exception {
+        var endpoint = java.net.URI.create("http://localhost:" + port + "/api/v1/groups/10");
+        var client = java.net.http.HttpClient.newHttpClient();
+        var anonymous = java.net.http.HttpRequest.newBuilder(endpoint).DELETE().build();
+        assertThat(client.send(anonymous, java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+        verifyNoInteractions(groups);
+        var authenticated = java.net.http.HttpRequest.newBuilder(endpoint).header("Authorization", "Bearer test-access").DELETE().build();
+        assertThat(client.send(authenticated, java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(204);
+        verify(groups).deleteGroup(7L, 10L);
+    }
+
     @Test void protectedRoutesStillRejectMissingTokens() throws Exception {
         assertThat(put("/api/v1/groups/10/members/8/admin?admin=true", false)).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(put("/api/error", false)).isEqualTo(HttpStatus.UNAUTHORIZED);

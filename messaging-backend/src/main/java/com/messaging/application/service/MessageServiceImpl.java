@@ -228,7 +228,7 @@ public class MessageServiceImpl implements MessageService {
         Group group = null;
 
         if (request.getGroupId() != null) {
-            group = groupRepository.findById(request.getGroupId())
+            group = groupRepository.findForUpdate(request.getGroupId())
                     .orElseThrow(() -> new ResourceNotFoundException("Group not found"));
             if (groupMemberRepository.findByGroupIdAndUserId(group.getId(), senderId).isEmpty()) {
                 throw new BadRequestException("You are not a member of this group");
@@ -909,6 +909,7 @@ public class MessageServiceImpl implements MessageService {
     public MessageResponse editMessage(Long userId, Long messageId, String newText) {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message not found"));
+        if (message.getGroup() != null) ensureConversationMember(message, userId);
         if (!message.getSender().getId().equals(userId)) {
             throw new BadRequestException("You can only edit your own messages");
         }
@@ -1055,6 +1056,7 @@ public class MessageServiceImpl implements MessageService {
     public MessageResponse deleteMessage(Long userId, Long messageId) {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message not found"));
+        if (message.getGroup() != null) ensureConversationMember(message, userId);
         if (!message.getSender().getId().equals(userId)) {
             throw new BadRequestException("You can only delete your own messages");
         }
