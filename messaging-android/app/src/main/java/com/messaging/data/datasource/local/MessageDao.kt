@@ -12,10 +12,10 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface MessageDao {
-    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt ASC")
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND id NOT IN (SELECT messageId FROM hidden_messages) ORDER BY createdAt ASC")
     fun getMessagesForChatFlow(chatId: Long): Flow<List<MessageEntity>>
 
-    @Query("SELECT * FROM messages WHERE groupId = :groupId ORDER BY createdAt ASC")
+    @Query("SELECT * FROM messages WHERE groupId = :groupId AND id NOT IN (SELECT messageId FROM hidden_messages) ORDER BY createdAt ASC")
     fun getMessagesForGroupFlow(groupId: Long): Flow<List<MessageEntity>>
 
     @Query("SELECT * FROM messages WHERE id = :messageId")
@@ -119,8 +119,20 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE groupId = :groupId AND id < 0 ORDER BY createdAt ASC LIMIT 1")
     fun getOldestPendingMessageForGroup(groupId: Long): MessageEntity?
 
+    @Query("INSERT OR IGNORE INTO hidden_messages (messageId) VALUES (:messageId)")
+    fun hideMessage(messageId: Long)
+
+    @Query("DELETE FROM hidden_messages")
+    fun clearHiddenMessages()
+
     @Query("DELETE FROM messages")
-    fun deleteAllMessages()
+    fun deleteMessageRows()
+
+    @Transaction
+    fun deleteAllMessages() {
+        deleteMessageRows()
+        clearHiddenMessages()
+    }
 
     /**
      * Locally-created messages that never made it to the server, oldest first.

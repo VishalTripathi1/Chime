@@ -13,6 +13,15 @@ import java.util.Optional;
  */
 @Repository
 public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> {
+    @Query("SELECT gm FROM GroupMember gm JOIN FETCH gm.user WHERE gm.group.id = :groupId")
+    List<GroupMember> findWithUsersByGroupId(@Param("groupId") Long groupId);
+
+    @Query("SELECT gm.group.id, COUNT(gm) FROM GroupMember gm WHERE gm.group.id IN :groupIds GROUP BY gm.group.id")
+    List<Object[]> countByGroupIds(@Param("groupIds") java.util.Collection<Long> groupIds);
+
+    @Query("SELECT gm.group.id, gm.role FROM GroupMember gm WHERE gm.user.id = :userId AND gm.group.id IN :groupIds")
+    List<Object[]> findRolesByUserAndGroupIds(@Param("userId") Long userId, @Param("groupIds") java.util.Collection<Long> groupIds);
+
     Optional<GroupMember> findByGroupIdAndUserId(Long groupId, Long userId);
 
     void deleteByGroupIdAndUserId(Long groupId, Long userId);

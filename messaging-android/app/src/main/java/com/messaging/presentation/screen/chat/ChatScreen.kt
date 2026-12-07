@@ -198,6 +198,19 @@ fun ChatScreen(
     val accessToken by viewModel.accessToken.collectAsState()
     val isPeerTyping by viewModel.isPeerTyping.collectAsState()
     val isBlocked by viewModel.isBlocked.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+    val sendingMedia by viewModel.sendingMedia.collectAsState()
+    val loadingOlder by viewModel.loadingOlder.collectAsState()
+    val hasOlder by viewModel.hasOlder.collectAsState()
+    val snackbarHost = remember { SnackbarHostState() }
+    var destructiveAction by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
+            snackbarHost.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long)
+            viewModel.clearError()
+        }
+    }
+
 
     var textState by rememberSaveable(viewModel.chatId) { mutableStateOf("") }
     var searchQuery by rememberSaveable(viewModel.chatId) { mutableStateOf("") }
@@ -398,6 +411,7 @@ fun ChatScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
             TopAppBar(
                 title = {
@@ -450,7 +464,7 @@ fun ChatScreen(
                                     )
                                 } else {
                                     Text(
-                                        text = otherUserStatus.lowercase(Locale.ROOT),
+                                        text = if (viewModel.chatId < 0) "Tap for group details" else otherUserStatus.lowercase(Locale.ROOT),
                                         fontSize = 12.sp,
                                         color = if (otherUserStatus == "ONLINE") Color(0xFF4CAF50) else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
                                     )
@@ -514,18 +528,15 @@ fun ChatScreen(
                             DropdownMenuItem(
                                 text = { Text("Clear chat") },
                                 onClick = {
-                                    viewModel.clearChat {
-                                        showOverflowMenu = false
-                                    }
+                                    showOverflowMenu = false
+                                    destructiveAction = "clear"
                                 }
                             )
                             DropdownMenuItem(
                                 text = { Text("Delete chat") },
                                 onClick = {
-                                    viewModel.deleteChat {
-                                        showOverflowMenu = false
-                                        navController.popBackStack()
-                                    }
+                                    showOverflowMenu = false
+                                    destructiveAction = "delete"
                                 }
                             )
                         }
@@ -546,6 +557,12 @@ fun ChatScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .imePadding()
         ) {
+            if (hasOlder && messages.isNotEmpty()) {
+                TextButton(onClick = viewModel::loadOlderMessages, enabled = !loadingOlder,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(if (loadingOlder) "Loading history…" else "Load older messages")
+                }
+            }
             // Messages Panel
             LazyColumn(
                 state = listState,
@@ -608,7 +625,7 @@ fun ChatScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { pendingAttachment = null }) {
+                    IconButton(onClick = { pendingAttachment = null }, enabled = !sendingMedia) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Remove Attachment",
@@ -640,7 +657,7 @@ fun ChatScreen(
             ) {
                 var attachmentMenuOpen by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { attachmentMenuOpen = true }, enabled = !isBlocked && !isRecording) {
+                    IconButton(onClick = { attachmentMenuOpen = true }, enabled = !isBlocked && !isRecording && !sendingMedia) {
                         Icon(Icons.Default.AttachFile, "Add attachment", tint = MaterialTheme.colorScheme.primary)
                     }
                     DropdownMenu(expanded = attachmentMenuOpen, onDismissRequest = { attachmentMenuOpen = false }) {
@@ -678,7 +695,7 @@ fun ChatScreen(
                             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
-                    enabled = !isBlocked && pendingAttachment == null
+                    enabled = !isBlocked && !sendingMedia && pendingAttachment == null
                 ) {
                     Icon(
                         if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
@@ -695,7 +712,7 @@ fun ChatScreen(
                         .weight(1f)
                         .onFocusChanged { composerFocused = it.isFocused }
                         .clip(RoundedCornerShape(14.dp)),
-                    enabled = !isBlocked,
+                    enabled = !isBlocked && !sendingMedia,
                     colors = TextFieldDefaults.colors(
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent
@@ -715,15 +732,16 @@ fun ChatScreen(
                                 attachment.mimeType,
                                 attachment.messageType,
                                 textState
-                            )
-                            pendingAttachment = null
-                            textState = ""
+                            ) {
+                                pendingAttachment = null
+                                textState = ""
+                            }
                         } else if (textState.isNotBlank()) {
                             viewModel.sendMessage(textState)
                             textState = ""
                         }
                     },
-                    enabled = !isBlocked && !isRecording && (textState.isNotBlank() || pendingAttachment != null),
+                    enabled = !isBlocked && !isRecording && !sendingMedia && (textState.isNotBlank() || pendingAttachment != null),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(MaterialTheme.colorScheme.primary),
@@ -732,10 +750,23 @@ fun ChatScreen(
                         disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
                     )
                 ) {
-                    Icon(imageVector = Icons.Default.Send, contentDescription = "Send Message")
+                    if (sendingMedia) CircularProgressIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                    else Icon(imageVector = Icons.Default.Send, contentDescription = "Send Message")
                 }
             }
         }
+    }
+
+    destructiveAction?.let { action ->
+        AlertDialog(onDismissRequest = { destructiveAction = null },
+            title = { Text(if (action == "clear") "Clear conversation?" else "Delete conversation?") },
+            text = { Text("This removes the conversation history from your view. Other members keep their messages.") },
+            confirmButton = { TextButton(onClick = {
+                destructiveAction = null
+                if (action == "clear") viewModel.clearChat()
+                else viewModel.deleteChat { navController.popBackStack() }
+            }) { Text(if (action == "clear") "Clear" else "Delete") } },
+            dismissButton = { TextButton(onClick = { destructiveAction = null }) { Text("Cancel") } })
     }
 
     val largeProfilePhotoUrl = otherUserProfilePictureUrl?.takeIf { it.isNotBlank() }
@@ -984,7 +1015,7 @@ fun MessageBubble(
                             Text("Edit Message")
                         }
                     }
-                    if (isOwnMessage && !message.isDeleted) {
+                    if (!message.isDeleted) {
                         Button(
                             onClick = {
                                 showDeleteDialog = true
@@ -1011,13 +1042,15 @@ fun MessageBubble(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = if (message.chatId != null) {
+                        text = if (!isOwnMessage) {
+                            "This hides the message on this device. Other people keep their copy."
+                        } else if (message.chatId != null) {
                             "Leave unchecked to delete it only for you. Tick to delete it for everyone."
                         } else {
                             "Tick to delete this message for everyone in the group. Leave unchecked to delete it only for you."
                         }
                     )
-                    Row(
+                    if (isOwnMessage && message.id > 0) Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1056,7 +1089,7 @@ fun MessageBubble(
             text = {
                 TextField(
                     value = editVal,
-                    onValueChange = { editVal = it },
+                    onValueChange = { if (it.length <= 5000) editVal = it },
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -1065,7 +1098,8 @@ fun MessageBubble(
                     onClick = {
                         onEdit(editVal)
                         showEditDialog = false
-                    }
+                    },
+                    enabled = editVal.isNotBlank()
                 ) {
                     Text("Save")
                 }

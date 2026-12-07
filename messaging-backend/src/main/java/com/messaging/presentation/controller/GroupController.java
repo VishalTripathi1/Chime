@@ -78,6 +78,14 @@ public class GroupController {
         return ResponseEntity.ok(group);
     }
 
+    @PutMapping("/{groupId}/members/{userId}/admin")
+    public ResponseEntity<Void> setMemberAdmin(
+            @AuthenticationPrincipal CustomUserPrincipal principal,
+            @PathVariable Long groupId, @PathVariable Long userId, @RequestParam boolean admin) {
+        groupService.setMemberAdmin(principal.getId(), groupId, userId, admin);
+        return ResponseEntity.ok().build();
+    }
+
     @PostMapping("/{groupId}/members")
     public ResponseEntity<Void> addMembers(
             @AuthenticationPrincipal CustomUserPrincipal principal,

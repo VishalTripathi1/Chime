@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -129,6 +130,9 @@ fun ChatListScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { viewModel.syncChats(userInitiated = true) }, enabled = !isSyncing) {
+                        Icon(Icons.Default.Refresh, "Refresh conversations")
+                    }
                     IconButton(onClick = {
                         isSearchVisible = !isSearchVisible
                         if (!isSearchVisible) searchQuery = ""
@@ -271,6 +275,12 @@ fun ChatItem(
     onDeleteChat: () -> Unit
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
+        title = { Text("Delete conversation?") },
+        text = { Text("This removes it from your inbox. Other people keep their messages.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDeleteChat() }) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
 
     Box {
         Row(
@@ -485,7 +495,7 @@ fun ChatItem(
             DropdownMenuItem(
                 text = { Text("Delete Chat") },
                 onClick = {
-                    onDeleteChat()
+                    confirmDelete = true
                     showMenu = false
                 }
             )

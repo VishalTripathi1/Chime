@@ -22,5 +22,7 @@ public interface GroupService {
     
     void addMembers(Long requesterId, Long groupId, List<Long> userIds);
     
+    void setMemberAdmin(Long requesterId, Long groupId, Long userId, boolean admin);
+
     void removeMember(Long requesterId, Long groupId, Long userId);
 }

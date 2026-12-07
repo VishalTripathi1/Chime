@@ -41,6 +41,30 @@ class ChatViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
+    fun clearError() { _errorMessage.value = null }
+    private val _loadingOlder = MutableStateFlow(false)
+    val loadingOlder = _loadingOlder.asStateFlow()
+    private val _hasOlder = MutableStateFlow(true)
+    val hasOlder = _hasOlder.asStateFlow()
+    private var historyPage = 1
+    private val _sendingMedia = MutableStateFlow(false)
+    val sendingMedia = _sendingMedia.asStateFlow()
+
+    fun loadOlderMessages() {
+        if (_loadingOlder.value || !_hasOlder.value) return
+        _loadingOlder.value = true
+        viewModelScope.launch {
+            try {
+                chatRepository.loadOlderMessages(chatId, historyPage).onSuccess {
+                    historyPage++
+                    _hasOlder.value = it
+                }.onFailure { _errorMessage.value = it.message ?: "Couldn't load older messages" }
+            } finally { _loadingOlder.value = false }
+        }
+    }
+
     val chatId: Long = checkNotNull(savedStateHandle["chatId"])
 
     val messages: StateFlow<List<Message>> = if (chatId < 0) {
@@ -299,48 +323,30 @@ class ChatViewModel @Inject constructor(
                 chatId = chatId,
                 text = text,
                 type = type
-            )
+            ).onFailure { _errorMessage.value = "Message couldn't send. It will retry when connected." }
         }
     }
 
-    fun sendMediaMessage(
-        context: Context,
-        uri: Uri,
-        fileName: String,
-        mimeType: String,
-        type: String,
-        caption: String
-    ) {
-        if (isBlocked.value) return
+    fun sendMediaMessage(context: Context, uri: Uri, fileName: String, mimeType: String,
+                         type: String, caption: String, onQueued: () -> Unit = {}) {
+        if (isBlocked.value || _sendingMedia.value) return
+        _sendingMedia.value = true
         viewModelScope.launch {
-            withTimeoutOrNull(3000) { chatReady.await() }
-            // Bytes only exist during upload; the UI keeps a URI while the attachment is staged.
-            val fileBytes = try {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Unable to read selected attachment")
-            } catch (t: Throwable) {
-                Log.e("ChatViewModel", "Failed to read attachment", t)
-                return@launch
-            }
-            chatRepository.uploadAttachment(fileBytes, fileName, mimeType)
-                .onSuccess { responseMap ->
-                    val filePath = responseMap["filePath"] as? String ?: ""
-                    val size = (responseMap["fileSize"] as? Number)?.toLong() ?: fileBytes.size.toLong()
-
-                    chatRepository.sendMessage(
-                        recipientId = otherUserId,
-                        chatId = chatId,
-                        text = caption.trim(),
-                        type = type,
-                        attachmentPath = filePath,
-                        attachmentFileName = fileName,
-                        attachmentFileType = mimeType,
-                        attachmentFileSize = size
-                    )
+            try {
+                withTimeoutOrNull(3000) { chatReady.await() }
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { com.messaging.util.readAttachment(it) }
+                        ?: error("Couldn't read this attachment")
                 }
-                .onFailure { t ->
-                    Log.e("ChatViewModel", "Failed to upload attachment", t)
-                }
+                val uploaded = chatRepository.uploadAttachment(bytes, fileName, mimeType).getOrThrow()
+                val path = uploaded["filePath"] as? String ?: error("Upload returned no attachment")
+                val result = chatRepository.sendMessage(otherUserId, chatId, caption.trim(), type, path,
+                    fileName, mimeType, (uploaded["fileSize"] as? Number)?.toLong() ?: bytes.size.toLong())
+                onQueued()
+                result.onFailure { _errorMessage.value = "Message couldn't send. It will retry when connected." }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { _errorMessage.value = e.message ?: "Upload failed. Your attachment is still selected." }
+            finally { _sendingMedia.value = false }
         }
     }
 
@@ -360,46 +366,17 @@ class ChatViewModel @Inject constructor(
 
     fun editMessage(messageId: Long, newText: String) {
         viewModelScope.launch {
-            chatRepository.editMessage(messageId, newText)
+            chatRepository.editMessage(messageId, newText).onFailure { _errorMessage.value = it.message }
         }
     }
 
     fun deleteMessage(messageId: Long, deleteForEveryone: Boolean = false) {
-        if (messageId <= 0L) return
         viewModelScope.launch {
             if (deleteForEveryone) {
-                runCatching { chatRepository.deleteMessage(messageId) }
-                return@launch
-            }
-
-            val localMessage = messageDao.getMessageById(messageId) ?: return@launch
-            if (localMessage.isDeleted) {
-                return@launch
-            }
-
-            val conversationId = when {
-                localMessage.chatId != null -> localMessage.chatId
-                localMessage.groupId != null -> -localMessage.groupId
-                else -> null
-            }
-
-            try {
-                val updated = localMessage.copy(
-                    isDeleted = true,
-                    messageText = "This message was deleted",
-                    attachmentPath = null,
-                    attachmentFileName = null,
-                    attachmentFileType = null,
-                    attachmentFileSize = null,
-                    reactions = emptyList()
-                )
-                messageDao.insertMessage(updated)
-
-                if (conversationId != null) {
-                    chatDao.markLastMessageDeleted(conversationId, localMessage.senderId)
-                }
-            } catch (t: Throwable) {
-                Log.e("ChatViewModel", "Failed to delete message locally", t)
+                chatRepository.deleteMessage(messageId).onFailure { _errorMessage.value = it.message }
+            } else withContext(Dispatchers.IO) {
+                if (messageId < 0) messageDao.deleteMessageById(messageId)
+                else messageDao.hideMessage(messageId)
             }
         }
     }
@@ -434,7 +411,7 @@ class ChatViewModel @Inject constructor(
 
     fun toggleReaction(messageId: Long, reaction: String) {
         viewModelScope.launch {
-            chatRepository.toggleReaction(messageId, reaction)
+            chatRepository.toggleReaction(messageId, reaction).onFailure { _errorMessage.value = it.message }
         }
     }
 
@@ -479,20 +456,20 @@ class ChatViewModel @Inject constructor(
     fun clearChat(onSuccess: (() -> Unit)? = null) {
         viewModelScope.launch {
             val result = chatRepository.clearChat(chatId)
-            if (result.isSuccess) {
+            result.onSuccess {
                 chatRepository.syncChats()
                 onSuccess?.invoke()
-            }
+            }.onFailure { _errorMessage.value = it.message ?: "Couldn't update conversation" }
         }
     }
 
     fun deleteChat(onSuccess: (() -> Unit)? = null) {
         viewModelScope.launch {
             val result = chatRepository.deleteChat(chatId)
-            if (result.isSuccess) {
+            result.onSuccess {
                 chatRepository.syncChats()
                 onSuccess?.invoke()
-            }
+            }.onFailure { _errorMessage.value = it.message ?: "Couldn't update conversation" }
         }
     }
 

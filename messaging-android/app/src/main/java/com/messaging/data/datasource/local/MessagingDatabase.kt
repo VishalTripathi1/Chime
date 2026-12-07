@@ -8,8 +8,8 @@ import androidx.room.TypeConverters
  * MessagingDatabase - Room database
  */
 @Database(
-    entities = [UserEntity::class, ChatEntity::class, MessageEntity::class],
-    version = 5,
+    entities = [UserEntity::class, ChatEntity::class, MessageEntity::class, HiddenMessageEntity::class],
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

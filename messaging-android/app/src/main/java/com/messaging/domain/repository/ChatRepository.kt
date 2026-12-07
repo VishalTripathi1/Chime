@@ -53,6 +53,9 @@ interface ChatRepository {
     suspend fun getGroupDetails(groupId: Long): Result<com.messaging.data.model.response.GroupResponse>
     suspend fun updateGroup(groupId: Long, groupName: String?, description: String?): Result<com.messaging.data.model.response.GroupResponse>
     suspend fun addGroupMembers(groupId: Long, userIds: List<Long>): Result<Unit>
+    suspend fun setGroupMemberAdmin(groupId: Long, userId: Long, admin: Boolean): Result<Unit>
+    suspend fun loadOlderMessages(chatId: Long, page: Int): Result<Boolean>
+
     suspend fun removeGroupMember(groupId: Long, userId: Long): Result<Unit>
 
     suspend fun editMessage(messageId: Long, newText: String): Result<Unit>

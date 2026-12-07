@@ -42,11 +42,11 @@ class CreateGroupViewModel @Inject constructor(
     }
 
     fun onGroupNameChanged(name: String) {
-        _groupName.value = name
+        if (name.length <= 100) _groupName.value = name
     }
 
     fun onDescriptionChanged(desc: String) {
-        _description.value = desc
+        if (desc.length <= 1000) _description.value = desc
     }
 
     fun toggleContactSelection(userId: Long) {
@@ -54,6 +54,10 @@ class CreateGroupViewModel @Inject constructor(
         if (current.contains(userId)) {
             current.remove(userId)
         } else {
+            if (current.size >= 99) {
+                _error.value = "Groups support up to 100 members including you"
+                return
+            }
             current.add(userId)
         }
         _selectedContactIds.value = current
@@ -72,6 +76,7 @@ class CreateGroupViewModel @Inject constructor(
     }
 
     fun createGroup() {
+        if (_isCreating.value) return
         val name = _groupName.value.trim()
         val desc = _description.value.trim()
         val members = _selectedContactIds.value.toList()
@@ -87,8 +92,8 @@ class CreateGroupViewModel @Inject constructor(
             return
         }
 
+        _isCreating.value = true
         viewModelScope.launch {
-            _isCreating.value = true
             _error.value = null
             chatRepository.createGroup(name, desc, members)
                 .onSuccess {

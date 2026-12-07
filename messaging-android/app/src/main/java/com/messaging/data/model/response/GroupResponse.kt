@@ -12,8 +12,11 @@ data class GroupResponse(
     val createdAt: String,
     val memberCount: Long,
     val members: List<GroupMemberResponse> = emptyList(),
+    @com.google.gson.annotations.SerializedName(value = "isAdmin", alternate = ["admin"])
     val isAdmin: Boolean = false,
+    @com.google.gson.annotations.SerializedName(value = "isCleared", alternate = ["cleared"])
     val isCleared: Boolean = false,
+    @com.google.gson.annotations.SerializedName(value = "isDeleted", alternate = ["deleted"])
     val isDeleted: Boolean = false
 )
 
@@ -24,5 +27,6 @@ data class GroupResponse(
  */
 data class GroupMemberResponse(
     val user: UserResponse,
+    @com.google.gson.annotations.SerializedName(value = "isAdmin", alternate = ["admin"])
     val isAdmin: Boolean = false
 )

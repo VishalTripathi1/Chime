@@ -14,6 +14,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface GroupRepository extends JpaRepository<Group, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT g FROM Group g WHERE g.id = :groupId")
+    java.util.Optional<Group> findForUpdate(@Param("groupId") Long groupId);
+
+
     // Preferences for a group are stored on the same chat_user_preferences table as chats,
     // keyed by -groupId (see MessageServiceImpl.clearChat/deleteChat) so a group's id can never
     // collide with a real chat's id in that shared chat_id column.

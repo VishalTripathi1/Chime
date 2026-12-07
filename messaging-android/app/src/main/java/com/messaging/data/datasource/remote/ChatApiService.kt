@@ -19,6 +19,10 @@ import retrofit2.http.*
  * ChatApiService - Retrofit HTTP endpoints for messaging operations
  */
 interface ChatApiService {
+    @PUT("v1/groups/{groupId}/members/{userId}/admin")
+    suspend fun setGroupMemberAdmin(@Path("groupId") groupId: Long, @Path("userId") userId: Long,
+        @Query("admin") admin: Boolean): Response<Unit>
+
     @POST("v1/chats/message")
     suspend fun sendHttpMessage(
         @Body request: MessageRequest

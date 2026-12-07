@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 /**
@@ -23,6 +25,8 @@ class SettingsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val tokenManager: TokenManager
 ) : ViewModel() {
+
+    private val settingMutex = Mutex()
 
     private val _profile = MutableStateFlow<UserResponse?>(null)
     val profile: StateFlow<UserResponse?> = _profile
@@ -85,9 +89,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun updateTheme(theme: String) {
-        viewModelScope.launch {
-            tokenManager.saveTheme(theme)
-        }
         updateSetting(theme = theme)
     }
 
@@ -119,7 +120,7 @@ class SettingsViewModel @Inject constructor(
         showReadReceipts: Boolean? = null,
         showTypingIndicator: Boolean? = null
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch { settingMutex.withLock {
             _errorMessage.value = null
             _successMessage.value = null
             userRepository.updateSettings(
@@ -132,11 +133,12 @@ class SettingsViewModel @Inject constructor(
             )
                 .onSuccess {
                     _settings.value = it
+                    it.theme?.let { theme -> tokenManager.saveTheme(theme) }
                     mirrorNotificationPreferences(it)
                     _successMessage.value = "Setting updated"
                 }
                 .onFailure { _errorMessage.value = it.message ?: "Update failed" }
-        }
+        } }
     }
 
     fun logout() {

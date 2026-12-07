@@ -32,14 +32,47 @@ class GroupReadIntegrationTest {
         request.setMemberUserIds(List.of(member.getId(), third.getId()));
         var created = service.createGroup(owner.getId(), request);
         assertThat(service.getUserGroups(owner.getId(), 0, 20)).singleElement()
-                .satisfies(group -> assertThat(group.getMembers()).hasSize(3));
+                .satisfies(group -> {
+                    assertThat(group.getMemberCount()).isEqualTo(3);
+                    assertThat(group.getMembers()).isEmpty();
+                });
         assertThat(service.getGroupDetails(owner.getId(), created.getId()).getMembers()).hasSize(3);
         preferences.save(ChatUserPreference.builder().chatId(-created.getId()).user(owner)
                 .isCleared(true).deleted(true).build());
         assertThat(service.getClearedGroups(owner.getId(), 0, 20)).singleElement()
-                .satisfies(group -> assertThat(group.getMembers()).hasSize(3));
+                .satisfies(group -> {
+                    assertThat(group.getMemberCount()).isEqualTo(3);
+                    assertThat(group.getMembers()).isEmpty();
+                });
         assertThat(service.getDeletedGroups(owner.getId(), 0, 20)).singleElement()
-                .satisfies(group -> assertThat(group.getMembers()).hasSize(3));
+                .satisfies(group -> {
+                    assertThat(group.getMemberCount()).isEqualTo(3);
+                    assertThat(group.getMembers()).isEmpty();
+                });
+    }
+
+    @Test
+    void memberManagementEnforcesPermissionsAndKeepsAnAdmin() {
+        User owner = user("ownerRoles");
+        User member = user("memberRoles");
+        User third = user("thirdRoles");
+        User invitee = user("inviteeRoles");
+        var request = new GroupCreateRequest("Roles", "Description", List.of(member.getId(), third.getId(), third.getId()));
+        var group = service.createGroup(owner.getId(), request);
+        assertThat(group.getMembers()).hasSize(3);
+        org.junit.jupiter.api.Assertions.assertThrows(com.messaging.presentation.exception.BadRequestException.class,
+                () -> service.addMembers(member.getId(), group.getId(), List.of(invitee.getId())));
+        service.addMembers(owner.getId(), group.getId(), List.of(invitee.getId(), invitee.getId()));
+        assertThat(service.getGroupDetails(owner.getId(), group.getId()).getMembers()).hasSize(4);
+        org.junit.jupiter.api.Assertions.assertThrows(com.messaging.presentation.exception.BadRequestException.class,
+                () -> service.setMemberAdmin(owner.getId(), group.getId(), owner.getId(), false));
+        service.setMemberAdmin(owner.getId(), group.getId(), member.getId(), true);
+        service.setMemberAdmin(owner.getId(), group.getId(), owner.getId(), false);
+        org.junit.jupiter.api.Assertions.assertThrows(com.messaging.presentation.exception.BadRequestException.class,
+                () -> service.removeMember(owner.getId(), group.getId(), third.getId()));
+        service.removeMember(member.getId(), group.getId(), member.getId());
+        assertThat(service.getGroupDetails(owner.getId(), group.getId()).getMembers())
+                .anyMatch(com.messaging.domain.dto.response.GroupMemberResponse::isAdmin);
     }
 
     private User user(String name) {

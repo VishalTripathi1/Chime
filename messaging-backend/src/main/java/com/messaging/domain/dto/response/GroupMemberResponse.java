@@ -20,4 +20,7 @@ import lombok.NoArgsConstructor;
 public class GroupMemberResponse {
     private UserResponse user;
     private boolean isAdmin;
+
+    @com.fasterxml.jackson.annotation.JsonProperty("isAdmin")
+    public boolean isAdmin() { return isAdmin; }
 }

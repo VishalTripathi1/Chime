@@ -29,4 +29,13 @@ public class GroupResponse {
     private boolean isAdmin;
     private boolean isCleared;
     private boolean isDeleted;
+
+    @com.fasterxml.jackson.annotation.JsonProperty("isAdmin")
+    public boolean isAdmin() { return isAdmin; }
+
+    @com.fasterxml.jackson.annotation.JsonProperty("isCleared")
+    public boolean isCleared() { return isCleared; }
+
+    @com.fasterxml.jackson.annotation.JsonProperty("isDeleted")
+    public boolean isDeleted() { return isDeleted; }
 }

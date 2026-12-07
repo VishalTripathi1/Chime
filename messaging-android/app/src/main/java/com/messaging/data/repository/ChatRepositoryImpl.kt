@@ -660,10 +660,6 @@ class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun markChatAsRead(chatId: Long): Result<Unit> = withContext(Dispatchers.IO) {
         return@withContext try {
-            if (chatId < 0) {
-                chatDao.resetUnreadCount(chatId)
-                return@withContext Result.success(Unit)
-            }
             chatDao.resetUnreadCount(chatId)
             val response = chatApiService.markChatAsRead(chatId)
             if (response.isSuccessful) {
@@ -1062,15 +1058,37 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun setGroupMemberAdmin(groupId: Long, userId: Long, admin: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = chatApiService.setGroupMemberAdmin(groupId, userId, admin)
+            if (!response.isSuccessful) throw Exception(parseErrorMessage(response, "Couldn't update admin role"))
+        }
+    }
+
+    override suspend fun loadOlderMessages(chatId: Long, page: Int): Result<Boolean> = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = if (chatId < 0) chatApiService.getGroupMessages(-chatId, page, 100)
+                else chatApiService.getChatMessages(chatId, page, 100)
+            val rows = response.body()?.takeIf { response.isSuccessful }
+                ?: throw Exception(parseErrorMessage(response, "Couldn't load older messages"))
+            messageDao.insertMessages(rows.map { keepBestStatus(it.toEntity(it.deliveryStatus ?: "SENT")) })
+            rows.size == 100
+        }
+    }
+
     override suspend fun removeGroupMember(groupId: Long, userId: Long): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val response = chatApiService.removeGroupMember(groupId, userId)
             if (!response.isSuccessful) throw Exception(parseErrorMessage(response, "Failed to remove member"))
+            if (tokenManager.userId.firstOrNull() == userId) {
+                messageDao.deleteMessagesForGroup(groupId)
+                chatDao.deleteChat(-groupId)
+            }
         }
     }
 
     /**
-     * Applies an edit locally, then sends it and takes the server's word for the resulting tick.
+     * Applies an edit only after the server confirms it, including its resulting delivery state.
      *
      * Two things here are deliberate.
      *
@@ -1089,93 +1107,38 @@ class ChatRepositoryImpl @Inject constructor(
      * touching lastMessageAt.
      */
     override suspend fun editMessage(messageId: Long, newText: String): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            messageDao.updateMessageText(messageId, newText)
-            val msgEntity = messageDao.getMessageById(messageId)
-
-            val groupId = msgEntity?.groupId
-            val chatId = msgEntity?.chatId
-            val conversationId = when {
-                groupId != null -> -groupId
-                chatId != null -> chatId
-                else -> null
-            }
-            val latest = when {
-                groupId != null -> messageDao.getLatestMessageForGroup(groupId)
-                chatId != null -> messageDao.getLatestMessageForChat(chatId)
-                else -> null
-            }
-            val isNewestInConversation = latest?.id == messageId
-
-            if (msgEntity != null && conversationId != null && isNewestInConversation) {
-                chatDao.updateLastMessageOnly(
-                    chatId = conversationId,
-                    text = newText,
-                    senderId = msgEntity.senderId,
-                    at = msgEntity.createdAt
-                )
-            }
-
-            if (messageId > 0) {
+        runCatching {
+            require(newText.isNotBlank() && newText.length <= 5000) { "Message must contain 1 to 5000 characters" }
+            val existing = messageDao.getMessageById(messageId) ?: error("Message not found")
+            val updated = if (messageId > 0) {
                 val response = chatApiService.editMessage(messageId, newText)
-                val body = response.body()
-                if (response.isSuccessful && body != null) {
-                    val serverStatus = body.deliveryStatus ?: "SENT"
-                    messageDao.insertMessage(body.toEntity(serverStatus))
-                    if (msgEntity != null && conversationId != null && isNewestInConversation) {
-                        // Keyed on the new text, since updateLastMessageOnly above has already
-                        // written it as the preview.
-                        chatDao.updateLastMessageStatus(
-                            chatId = conversationId,
-                            senderId = msgEntity.senderId,
-                            text = newText,
-                            status = serverStatus
-                        )
-                    }
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+                val body = response.body()?.takeIf { response.isSuccessful }
+                    ?: throw Exception(parseErrorMessage(response, "Couldn't edit message"))
+                body.toEntity(body.deliveryStatus ?: "SENT")
+            } else existing.copy(messageText = newText, isEdited = true)
+            messageDao.insertMessage(updated)
+            refreshChatPreview(updated)
         }
     }
 
     override suspend fun deleteMessage(messageId: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val existing = messageDao.getMessageById(messageId) ?: return@withContext Result.success(Unit)
-            if (existing.isDeleted) {
-                return@withContext Result.success(Unit)
-            }
-            messageDao.markMessageAsDeleted(messageId)
-            val msgEntity = messageDao.getMessageById(messageId)
-            if (msgEntity?.chatId != null) {
-                val chat = chatDao.getChatById(msgEntity.chatId)
-                if (chat != null) {
-                    chatDao.markLastMessageDeleted(msgEntity.chatId, msgEntity.senderId)
-                }
-            }
-            if (msgEntity?.groupId != null) {
-                val chatId = -msgEntity.groupId
-                val chat = chatDao.getChatById(chatId)
-                if (chat != null) chatDao.markLastMessageDeleted(chatId, msgEntity.senderId)
-            }
-            if (messageId > 0) {
-                val response = chatApiService.deleteMessage(messageId)
-                val body = response.body()
-                if (response.isSuccessful && body != null) {
-                    messageDao.insertMessage(body.toEntity("SENT"))
-                    if (body.chatId != null) chatDao.markLastMessageDeleted(body.chatId, body.senderId)
-                    if (body.groupId != null) chatDao.markLastMessageDeleted(-body.groupId, body.senderId)
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+        runCatching {
+            val existing = messageDao.getMessageById(messageId) ?: return@runCatching
+            if (messageId < 0) { messageDao.deleteMessageById(messageId); return@runCatching }
+            val response = chatApiService.deleteMessage(messageId)
+            val body = response.body()?.takeIf { response.isSuccessful }
+                ?: throw Exception(parseErrorMessage(response, "Couldn't delete message"))
+            val updated = body.toEntity(body.deliveryStatus ?: existing.deliveryStatus)
+            messageDao.insertMessage(updated)
+            refreshChatPreview(updated)
         }
     }
 
     override suspend fun addReaction(messageId: Long, reaction: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            require(messageId > 0) { "Wait for this message to send before reacting" }
+            val response = chatApiService.addReaction(messageId, reaction)
+            if (!response.isSuccessful) throw Exception(parseErrorMessage(response, "Couldn't update reaction"))
             val currentUserId = tokenManager.userId.firstOrNull() ?: 0L
             val currentUsername = tokenManager.username.firstOrNull() ?: ""
             val existingEntity = messageDao.getMessageById(messageId)
@@ -1192,9 +1155,6 @@ class ChatRepositoryImpl @Inject constructor(
                 val updatedList = currentReactions + newReactionObj
                 messageDao.insertMessage(existingEntity.copy(reactions = updatedList))
             }
-            if (messageId > 0) {
-                chatApiService.addReaction(messageId, reaction)
-            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -1203,14 +1163,14 @@ class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun removeReaction(messageId: Long): Result<Unit> = withContext(Dispatchers.IO) {
         try {
+            require(messageId > 0) { "Wait for this message to send before reacting" }
+            val response = chatApiService.removeReaction(messageId)
+            if (!response.isSuccessful) throw Exception(parseErrorMessage(response, "Couldn't update reaction"))
             val currentUserId = tokenManager.userId.firstOrNull() ?: 0L
             val existingEntity = messageDao.getMessageById(messageId)
             if (existingEntity != null && existingEntity.reactions != null) {
                 val updatedList = existingEntity.reactions.filterNot { it.userId == currentUserId }
                 messageDao.insertMessage(existingEntity.copy(reactions = updatedList))
-            }
-            if (messageId > 0) {
-                chatApiService.removeReaction(messageId)
             }
             Result.success(Unit)
         } catch (e: Exception) {
