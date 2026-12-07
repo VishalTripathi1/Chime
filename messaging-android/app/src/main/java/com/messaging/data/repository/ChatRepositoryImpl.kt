@@ -233,9 +233,9 @@ class ChatRepositoryImpl @Inject constructor(
      */
     override suspend fun syncChats(): Result<Unit> = withContext(Dispatchers.IO) {
         return@withContext try {
-            val privateResponse = chatApiService.getUserChats(page = 0, size = 100)
-            val archivedResponse = chatApiService.getArchivedChats(page = 0, size = 100)
-            val groupsResponse = chatApiService.getUserGroups(page = 0, size = 100)
+            val privateResponse = fetchAllPages { page -> chatApiService.getUserChats(page = page, size = 100) }
+            val archivedResponse = fetchAllPages { page -> chatApiService.getArchivedChats(page = page, size = 100) }
+            val groupsResponse = fetchAllPages { page -> chatApiService.getUserGroups(page = page, size = 100) }
 
             val privateEntities = if (privateResponse.isSuccessful && privateResponse.body() != null) {
                 privateResponse.body()!!.map { it.toEntity() }
@@ -281,7 +281,8 @@ class ChatRepositoryImpl @Inject constructor(
                 chatDao.insertChats(allEntities)
             }
 
-            if (privateResponse.isSuccessful) {
+            if (privateResponse.isSuccessful && privateResponse.body() != null
+                && archivedResponse.isSuccessful && archivedResponse.body() != null) {
                 val serverPrivateIds = (privateEntities + archivedEntities).map { it.id }
                 if (serverPrivateIds.isEmpty()) {
                     chatDao.deleteAllStalePrivateChats()
@@ -290,7 +291,7 @@ class ChatRepositoryImpl @Inject constructor(
                 }
             }
 
-            if (groupsResponse.isSuccessful) {
+            if (groupsResponse.isSuccessful && groupsResponse.body() != null) {
                 val serverGroupIds = groupEntities.map { it.id }
                 if (serverGroupIds.isEmpty()) {
                     chatDao.deleteAllStaleGroupChats()
@@ -740,17 +741,6 @@ class ChatRepositoryImpl @Inject constructor(
                     val deliveryStatus = if (isOutgoing) (response.deliveryStatus ?: "SENT") else "READ"
                     
                     val groupId = response.groupId
-                    // deletePendingMessagesForGroup/Chat used to run right here, separately from
-                    // the insertMessage() call below - two independent writes, each triggering its
-                    // own emission from the Flow query the chat screen observes. That's the other
-                    // half of the same "sent message disappears, then comes back" bug fixed in
-                    // sendMessage(): this WS echo usually arrives before or around the same time as
-                    // that HTTP response, wiping every pending temp row in the chat and leaving a
-                    // visible gap until the insert below caught up. The read of existingRow just
-                    // below is keyed on response.id (the real server id), so it's unaffected by
-                    // whether the temp rows have been cleared yet - safe to defer the delete down
-                    // to right before the insert and run both as one atomic transaction.
-
                     // Message and reaction updates use dedicated event types. REPLACE-on-insert
                     // applies them locally without turning an edit of an old message into a new
                     // chat-list preview or unread notification.
@@ -773,17 +763,10 @@ class ChatRepositoryImpl @Inject constructor(
                             existingRow.messageText != response.messageText
 
                     val entity = keepBestStatus(response.toEntity(deliveryStatus))
-                    if (isOutgoing && wsMessage.type == "CHAT_MESSAGE") {
-                        if (groupId != null) {
-                            messageDao.replacePendingWithConfirmedForGroup(groupId, entity)
-                        } else if (response.chatId != null) {
-                            messageDao.replacePendingWithConfirmedForChat(response.chatId, entity)
-                        } else {
-                            messageDao.insertMessage(entity)
-                        }
-                    } else {
-                        messageDao.insertMessage(entity)
-                    }
+                    // Socket events carry no client message ID, so they cannot identify which
+                    // optimistic row they confirm. The HTTP response replaces its own temp ID;
+                    // deleting pending rows here loses other sends still in flight.
+                    messageDao.insertMessage(entity)
 
                     val resolvedChatId = if (groupId != null) -groupId else response.chatId
                     if (resolvedChatId != null) {

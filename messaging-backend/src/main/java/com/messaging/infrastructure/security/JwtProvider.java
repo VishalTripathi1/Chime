@@ -103,6 +103,7 @@ public class JwtProvider {
                 );
 
         return Jwts.builder()
+                .setId(java.util.UUID.randomUUID().toString())
                 .setSubject(userId.toString())
                 .claim("username", username)
                 .claim("type", tokenType)
@@ -237,6 +238,15 @@ public class JwtProvider {
         }
 
         return false;
+    }
+
+    public boolean validateAccessToken(String token) {
+        try {
+            return "ACCESS".equals(Jwts.parserBuilder().setSigningKey(getSigningKey())
+                    .build().parseClaimsJws(token).getBody().get("type", String.class));
+        } catch (JwtException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /**

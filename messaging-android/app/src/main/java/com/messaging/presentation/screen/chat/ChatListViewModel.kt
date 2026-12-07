@@ -32,16 +32,27 @@ class ChatListViewModel @Inject constructor(
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing
 
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage
+
+    fun clearError() { _errorMessage.value = null }
+
     init {
         connectWebSocket()
         syncChats()
     }
 
     fun syncChats() {
+        if (_isSyncing.value) return
+        _isSyncing.value = true
         viewModelScope.launch {
-            _isSyncing.value = true
-            chatRepository.syncChats()
-            _isSyncing.value = false
+            try {
+                chatRepository.syncChats().onFailure {
+                    _errorMessage.value = "Couldn't refresh conversations. Your saved chats are still available."
+                }
+            } finally {
+                _isSyncing.value = false
+            }
         }
     }
 
@@ -51,21 +62,25 @@ class ChatListViewModel @Inject constructor(
 
     fun pinChat(chatId: Long, pinned: Boolean) {
         viewModelScope.launch {
-            chatRepository.togglePinChat(chatId, pinned)
-            syncChats()
+            chatRepository.togglePinChat(chatId, pinned).onFailure {
+                _errorMessage.value = "Couldn’t update pinned conversation. Please try again."
+            }
         }
     }
 
     fun archiveChat(chatId: Long, archived: Boolean) {
         viewModelScope.launch {
-            chatRepository.toggleArchiveChat(chatId, archived)
-            syncChats()
+            chatRepository.toggleArchiveChat(chatId, archived).onFailure {
+                _errorMessage.value = "Couldn’t update archived conversation. Please try again."
+            }
         }
     }
 
     fun deleteChat(chatId: Long) {
         viewModelScope.launch {
-            chatRepository.deleteChat(chatId)
+            chatRepository.deleteChat(chatId).onFailure {
+                _errorMessage.value = "Couldn’t delete conversation. Please try again."
+            }
         }
     }
 }

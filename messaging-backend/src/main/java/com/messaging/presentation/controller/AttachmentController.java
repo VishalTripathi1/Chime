@@ -53,13 +53,17 @@ public class AttachmentController {
             return ResponseEntity.badRequest().build();
         }
 
-        String rawFileName = StringUtils.cleanPath(file.getOriginalFilename());
+        String originalFileName = file.getOriginalFilename();
+        String rawFileName = StringUtils.hasText(originalFileName)
+                ? StringUtils.cleanPath(originalFileName) : "file";
         String safeFileName = rawFileName.replaceAll("[^a-zA-Z0-9\\.\\-_]", "_");
         String uniqueFileName = UUID.randomUUID().toString() + "_" + safeFileName;
         
         try {
             Path targetLocation = this.fileStorageLocation.resolve(uniqueFileName);
-            Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+            try (var input = file.getInputStream()) {
+                Files.copy(input, targetLocation, StandardCopyOption.REPLACE_EXISTING);
+            }
 
             String downloadUri = "/v1/attachments/download/" + uniqueFileName;
 
@@ -108,7 +112,7 @@ public class AttachmentController {
             } else {
                 return ResponseEntity.notFound().build();
             }
-        } catch (MalformedURLException e) {
+        } catch (MalformedURLException | IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         } catch (IOException e) {
             return ResponseEntity.status(500).build();

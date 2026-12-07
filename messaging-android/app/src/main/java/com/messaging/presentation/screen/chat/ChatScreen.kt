@@ -353,23 +353,18 @@ fun ChatScreen(
         }
     }
 
-    // Auto scroll to bottom when new messages arrive.
-    // The very first time messages load for this chat (opening it, or the initial sync/DB read
-    // completing) we jump straight to the bottom instantly. Using animateScrollToItem here was
-    // the bug: if the message count changed again shortly after (e.g. syncMessages() finishing,
-    // or a new message arriving over the WebSocket) while the first smooth-scroll animation was
-    // still in flight, this LaunchedEffect re-triggered and restarted the animation from
-    // wherever it currently was - so the view could visually settle partway through a long
-    // history instead of at the bottom. Only animate for messages that arrive after the chat is
-    // already open and settled.
+    // Keep the reader's position while browsing history. Typing and status updates do
+    // not scroll; new messages follow only when already near the bottom or sent by us.
     var hasScrolledToInitialPosition by remember(viewModel.chatId) { mutableStateOf(false) }
-    LaunchedEffect(filteredMessages.size, textState, isBlocked) {
+    LaunchedEffect(filteredMessages.lastOrNull()?.id) {
         if (filteredMessages.isNotEmpty()) {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val nearBottom = lastVisible >= filteredMessages.lastIndex - 2
             if (!hasScrolledToInitialPosition) {
-                listState.scrollToItem(filteredMessages.size - 1)
+                listState.scrollToItem(filteredMessages.lastIndex)
                 hasScrolledToInitialPosition = true
-            } else {
-                listState.animateScrollToItem(filteredMessages.size - 1)
+            } else if (nearBottom || filteredMessages.last().senderId == viewModel.currentUserId) {
+                listState.animateScrollToItem(filteredMessages.lastIndex)
             }
         }
     }
@@ -556,7 +551,7 @@ fun ChatScreen(
                 contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(filteredMessages) { message ->
+                items(filteredMessages, key = { it.id }) { message ->
                     val isOwnMessage = message.senderId == viewModel.currentUserId
                     MessageBubble(
                         message = message,
@@ -634,30 +629,38 @@ fun ChatScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                    .windowInsetsPadding(WindowInsets.ime),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { filePickerLauncher.launch(arrayOf("*/*")) }) {
-                    Icon(
-                        imageVector = Icons.Default.AttachFile,
-                        contentDescription = "Attach File",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
-                            cameraFile = file
-                            cameraLauncher.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
-                        } else {
-                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                        }
-                    },
-                    enabled = !isRecording
-                ) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = "Take photo", tint = MaterialTheme.colorScheme.primary)
+                var attachmentMenuOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { attachmentMenuOpen = true }, enabled = !isBlocked && !isRecording) {
+                        Icon(Icons.Default.AttachFile, "Add attachment", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    DropdownMenu(expanded = attachmentMenuOpen, onDismissRequest = { attachmentMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Photo or file") },
+                            leadingIcon = { Icon(Icons.Default.AttachFile, null) },
+                            onClick = {
+                                attachmentMenuOpen = false
+                                filePickerLauncher.launch(arrayOf("*/*"))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Camera") },
+                            leadingIcon = { Icon(Icons.Default.CameraAlt, null) },
+                            onClick = {
+                                attachmentMenuOpen = false
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                    val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
+                                    cameraFile = file
+                                    cameraLauncher.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            }
+                        )
+                    }
                 }
                 IconButton(
                     onClick = {
@@ -669,7 +672,7 @@ fun ChatScreen(
                             microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
-                    enabled = pendingAttachment == null
+                    enabled = !isBlocked && pendingAttachment == null
                 ) {
                     Icon(
                         if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
@@ -680,8 +683,8 @@ fun ChatScreen(
                 Spacer(modifier = Modifier.width(4.dp))
                 TextField(
                     value = textState,
-                    onValueChange = { if (!isBlocked) textState = it },
-                    placeholder = { Text(if (isBlocked) "You blocked this user" else "Type a message...") },
+                    onValueChange = { if (!isBlocked && it.length <= 5000) textState = it },
+                    placeholder = { Text(if (isBlocked) "You blocked this user" else "Message") },
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp)),
@@ -713,12 +716,12 @@ fun ChatScreen(
                             textState = ""
                         }
                     },
-                    enabled = !isBlocked && (textState.isNotBlank() || pendingAttachment != null),
+                    enabled = !isBlocked && !isRecording && (textState.isNotBlank() || pendingAttachment != null),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(MaterialTheme.colorScheme.primary),
                     colors = IconButtonDefaults.iconButtonColors(
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                         disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
                     )
                 ) {

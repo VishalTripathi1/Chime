@@ -49,15 +49,15 @@ class MessageServiceImplTest {
 
         when(groupRepository.findById(groupId)).thenReturn(Optional.of(group));
         when(groupMemberRepository.findByGroupIdAndUserId(groupId, adminId)).thenReturn(Optional.of(adminMembership));
-        when(chatUserPreferenceRepository.findByChatIdAndUserId(groupId, adminId)).thenReturn(Optional.empty());
+        when(chatUserPreferenceRepository.findByChatIdAndUserId(-groupId, adminId)).thenReturn(Optional.empty());
         when(userRepository.getReferenceById(adminId)).thenReturn(admin);
 
         assertDoesNotThrow(() -> messageService.deleteChat(adminId, -groupId));
 
         // Should create and save a ChatUserPreference with deleted=true
-        verify(chatUserPreferenceRepository).findByChatIdAndUserId(groupId, adminId);
+        verify(chatUserPreferenceRepository).findByChatIdAndUserId(-groupId, adminId);
         verify(chatUserPreferenceRepository).save(argThat(preference ->
-            preference.getChatId().equals(groupId) &&
+            preference.getChatId().equals(-groupId) &&
             preference.getUser().getId().equals(adminId) &&
             preference.getDeleted() == true));
 

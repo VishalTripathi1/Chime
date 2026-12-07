@@ -79,7 +79,7 @@ fun SplashScreen(
                     Icon(
                         imageVector = Icons.Default.Send,
                         contentDescription = "App Logo",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(48.dp)
                     )
                 }

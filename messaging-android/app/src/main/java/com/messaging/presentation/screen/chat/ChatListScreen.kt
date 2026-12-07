@@ -2,6 +2,10 @@ package com.messaging.presentation.screen.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,6 +55,16 @@ fun ChatListScreen(
 ) {
     val chats by viewModel.chats.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
+            val result = snackbarHostState.showSnackbar(it, actionLabel = "Refresh", withDismissAction = true)
+            viewModel.clearError()
+            if (result == SnackbarResult.ActionPerformed) viewModel.syncChats()
+        }
+    }
 
     // Previously the chat list only ever synced once, in the ViewModel's init{} block. Since
     // the ViewModel survives a simple lock-screen-then-unlock or app-backgrounded-then-resumed
@@ -74,9 +88,9 @@ fun ChatListScreen(
         }
     }
     val currentUserId by viewModel.currentUserId.collectAsState()
-    var searchQuery by remember { mutableStateOf("") }
-    var isSearchVisible by remember { mutableStateOf(false) }
-    var selectedFilter by remember { mutableStateOf("All") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var isSearchVisible by rememberSaveable { mutableStateOf(false) }
+    var selectedFilter by rememberSaveable { mutableStateOf("All") }
 
     val sortedChats = remember(chats) {
         chats.sortedWith(
@@ -90,8 +104,8 @@ fun ChatListScreen(
             val matchesSearch = searchQuery.isBlank() || name.contains(searchQuery, ignoreCase = true) ||
                 chat.lastMessageText.orEmpty().contains(searchQuery, ignoreCase = true)
             val matchesFilter = when (selectedFilter) {
-                "Unread" -> chat.unreadCount > 0
-                "Groups" -> chat.isGroup
+                "Unread" -> chat.unreadCount > 0 && !chat.isArchived
+                "Groups" -> chat.isGroup && !chat.isArchived
                 "Archived" -> chat.isArchived
                 else -> !chat.isArchived
             }
@@ -100,20 +114,24 @@ fun ChatListScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("Messages", style = MaterialTheme.typography.headlineLarge)
                         Text(
-                            text = "Chats",
-                            style = MaterialTheme.typography.headlineLarge
+                            if (isSyncing) "Updating conversations…" else if (isConnected) "Your conversations" else "Connecting…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isConnected) "Live" else "Offline", style = MaterialTheme.typography.labelMedium, color = if (isConnected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
                 actions = {
-                    IconButton(onClick = { isSearchVisible = !isSearchVisible }) {
+                    IconButton(onClick = {
+                        isSearchVisible = !isSearchVisible
+                        if (!isSearchVisible) searchQuery = ""
+                    }) {
                         Icon(imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search, contentDescription = "Search conversations")
                     }
                     IconButton(onClick = { navController.navigate(Screen.Settings.route) }) {
@@ -130,7 +148,7 @@ fun ChatListScreen(
             FloatingActionButton(
                 onClick = { navController.navigate(Screen.Search.route) },
                 containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = CircleShape
             ) {
                 Icon(imageVector = Icons.Default.Add, contentDescription = "New Chat")
@@ -144,7 +162,7 @@ fun ChatListScreen(
                 .background(MaterialTheme.colorScheme.background)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                if (isSearchVisible) {
+                AnimatedVisibility(visible = isSearchVisible) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -157,13 +175,13 @@ fun ChatListScreen(
                         colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                     )
                 }
-                Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("All", "Unread", "Groups", "Archived").forEach { filter ->
                         FilterChip(
                             selected = selectedFilter == filter,
                             onClick = { selectedFilter = filter },
                             label = { Text(filter) },
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(50)
                         )
                     }
                 }
@@ -172,15 +190,39 @@ fun ChatListScreen(
                     modifier = Modifier.fillMaxSize().weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = when {
-                            searchQuery.isNotBlank() -> "No conversations found"
-                            selectedFilter == "Archived" -> "No archived chats yet"
-                            else -> "Your inbox is quiet"
-                        },
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Column(
+                        modifier = Modifier.padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isSyncing && chats.isEmpty()) {
+                            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+                            Text("Loading conversations…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Text(
+                                when {
+                                    searchQuery.isNotBlank() -> "No conversations found"
+                                    selectedFilter == "Archived" -> "Nothing archived"
+                                    selectedFilter == "Unread" -> "You're all caught up"
+                                    selectedFilter == "Groups" -> "Your people, together"
+                                    else -> "A little hello goes a long way"
+                                },
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                if (searchQuery.isNotBlank()) "Try another name or message."
+                                else "Start a conversation whenever you're ready.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = { navController.navigate(Screen.Search.route) }) {
+                                Text("New conversation")
+                            }
+                            if (!isConnected) TextButton(onClick = { viewModel.connectWebSocket(); viewModel.syncChats() }) {
+                                Text("Reconnect")
+                            }
+                        }
+                    }
                 }
                 } else {
                 LazyColumn(
@@ -237,7 +279,7 @@ fun ChatItem(
                     onClick = onClick,
                     onLongClick = { showMenu = true }
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Colored initials avatar
@@ -287,8 +329,11 @@ fun ChatItem(
                     }
                     Text(
                         text = displayName,
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
+                        fontSize = 16.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     
@@ -408,7 +453,7 @@ fun ChatItem(
                         ) {
                             Text(
                                 text = chat.unreadCount.toString(),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )

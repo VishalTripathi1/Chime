@@ -79,7 +79,7 @@ fun RegisterScreen(
                     Icon(
                         imageVector = Icons.Default.PersonAdd,
                         contentDescription = "Register",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(32.dp)
                     )
                 }
@@ -224,7 +224,7 @@ fun RegisterScreen(
                 if (uiState is AuthUiState.Loading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
                 } else {
@@ -232,7 +232,7 @@ fun RegisterScreen(
                         "Create Account",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }

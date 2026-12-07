@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import javax.inject.Inject
 
 /**
@@ -36,37 +39,30 @@ class SearchViewModel @Inject constructor(
     private val _chatCreatedChannel = Channel<Long>(Channel.BUFFERED)
     val chatCreatedEvent: Flow<Long> = _chatCreatedChannel.receiveAsFlow()
 
-    init {
-        loadContacts()
-    }
+    private var searchJob: Job? = null
+    private var openingChat = false
 
-    fun loadContacts() {
-        viewModelScope.launch {
-            _isLoading.value = true
-            _errorMessage.value = null
-            chatRepository.getContacts().onSuccess {
-                _contacts.value = it
-            }.onFailure {
-                _errorMessage.value = it.localizedMessage ?: "Failed to load contacts"
-            }
-            _isLoading.value = false
-        }
-    }
+    init { loadContacts() }
+
+    fun loadContacts() = searchContacts("")
 
     fun searchContacts(query: String) {
-        if (query.isBlank()) {
-            loadContacts()
-            return
-        }
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            chatRepository.searchContacts(query).onSuccess {
-                _contacts.value = it
-            }.onFailure {
-                _errorMessage.value = it.localizedMessage ?: "Search failed"
+            try {
+                if (query.isNotBlank()) delay(300)
+                val result = if (query.isBlank()) chatRepository.getContacts()
+                    else chatRepository.searchContacts(query.trim())
+                // Repositories may wrap cancellation in Result; never publish a stale response.
+                ensureActive()
+                result.onSuccess { _contacts.value = it }.onFailure {
+                    _errorMessage.value = "Couldn't load contacts. Please try again."
+                }
+            } finally {
+                if (coroutineContext[Job]?.isActive == true) _isLoading.value = false
             }
-            _isLoading.value = false
         }
     }
 
@@ -84,6 +80,8 @@ class SearchViewModel @Inject constructor(
     }
 
     fun startChat(recipientId: Long) {
+        if (openingChat) return
+        openingChat = true
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
@@ -93,6 +91,7 @@ class SearchViewModel @Inject constructor(
                 _errorMessage.value = it.localizedMessage ?: "Failed to start chat"
             }
             _isLoading.value = false
+            openingChat = false
         }
     }
 

@@ -39,7 +39,7 @@ class MessagingFirebaseService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Timber.d("New FCM Token: $token")
+        Timber.d("FCM token refreshed")
         registerTokenOnBackend(token)
     }
 
@@ -92,7 +92,6 @@ class MessagingFirebaseService : FirebaseMessagingService() {
             "MESSAGE_EDITED", "MESSAGE_REACTION", "MESSAGE_DELETED" ->
                 remoteMessage.data["chatId"]?.toLongOrNull()
                     ?: remoteMessage.data["groupId"]?.toLongOrNull()?.let { -it }
-                    ?: remoteMessage.data["groupId"]?.toLongOrNull()?.let { -it }
             else -> null
         }
         Timber.d("Push type=$type deepLinkChatId=$deepLinkChatId data=${remoteMessage.data}")
@@ -132,10 +131,8 @@ class MessagingFirebaseService : FirebaseMessagingService() {
         // groups that deepLinkChatId already uses, so it can be passed straight through.
         if (deepLinkChatId != null) {
             serviceScope.launch {
-                // The backend dispatches FCM while the message transaction is still completing.
-                // The first request can therefore arrive a few milliseconds before the new row is
-                // visible. Retry briefly so attachment-only messages also appear in the inbox
-                // without requiring the receiver to open the conversation.
+                // Retry briefly for transient network failures while the app is backgrounded.
+                // The backend dispatches FCM only after the message transaction commits.
                 repeat(3) { attempt ->
                     chatRepository.syncChats()
                     chatRepository.syncMessages(deepLinkChatId)
@@ -218,6 +215,7 @@ class MessagingFirebaseService : FirebaseMessagingService() {
             // building a second copy of MainActivity.
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (deepLinkChatId != null) {
+                data = android.net.Uri.parse("messaging://chat/$deepLinkChatId")
                 putExtra(MainActivity.EXTRA_DEEP_LINK_CHAT_ID, deepLinkChatId)
             }
         }
@@ -261,7 +259,7 @@ class MessagingFirebaseService : FirebaseMessagingService() {
             }
             .build()
 
-        notificationManager.notify(notificationId, notification)
+        notificationManager.notify(deepLinkChatId?.toString(), notificationId, notification)
     }
 
     companion object {

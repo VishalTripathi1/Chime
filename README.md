@@ -143,15 +143,16 @@ Android Studio > File > Open > messaging-android
 
 ### Firebase Cloud Messaging setup
 
-Push notifications require Firebase configuration; the project deliberately does not contain
-secrets. The current workspace has neither Android's `app/google-services.json` nor the backend
-`FIREBASE_SERVICE_ACCOUNT_JSON` environment variable, so permission alone cannot produce a push.
+Push notifications require credentials from the same Firebase project on Android and the backend.
 
 1. Create/select a Firebase project and add Android app ID `com.messaging`.
-2. Download its `google-services.json` into `messaging-android/app/`, add the Google Services
-   Gradle plugin, then rebuild the app.
-3. Run the backend with `FIREBASE_SERVICE_ACCOUNT_JSON` set to that project's service-account
-   JSON (keep it out of git).
+2. Download its `google-services.json` into `messaging-android/app/` and rebuild. The Google
+   Services Gradle plugin is already configured.
+3. Set `FIREBASE_SERVICE_ACCOUNT_JSON` to the service-account JSON, or set
+   `GOOGLE_APPLICATION_CREDENTIALS` to its file path (keep credentials out of git).
+   Firebase initializes during Spring startup; missing or invalid credentials fail startup when
+   push is enabled. For local work without push, use the `dev` profile or explicitly set
+   `FIREBASE_ENABLED=false`. Disabled push is logged as skipped, never as a successful send.
 4. Test on a physical device or an AVD image labeled **Google Play** / **Google APIs**. A plain
    system-image emulator cannot obtain an FCM registration token.
 
