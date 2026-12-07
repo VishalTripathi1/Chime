@@ -56,13 +56,14 @@ fun ChatListScreen(
     val chats by viewModel.chats.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
+    val connectionError by viewModel.connectionError.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(errorMessage) {
         errorMessage?.let {
-            val result = snackbarHostState.showSnackbar(it, actionLabel = "Refresh", withDismissAction = true)
-            viewModel.clearError()
-            if (result == SnackbarResult.ActionPerformed) viewModel.syncChats()
+            val result = snackbarHostState.showSnackbar(it, actionLabel = "Refresh", withDismissAction = true, duration = SnackbarDuration.Long)
+            viewModel.clearError(it)
+            if (result == SnackbarResult.ActionPerformed) viewModel.syncChats(userInitiated = true)
         }
     }
 
@@ -121,7 +122,7 @@ fun ChatListScreen(
                     Column {
                         Text("Messages", style = MaterialTheme.typography.headlineLarge)
                         Text(
-                            if (isSyncing) "Updating conversations…" else if (isConnected) "Your conversations" else "Connecting…",
+                            if (isSyncing) "Updating conversations…" else if (isConnected) "Your conversations" else connectionError ?: "Connecting…",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -218,7 +219,7 @@ fun ChatListScreen(
                             TextButton(onClick = { navController.navigate(Screen.Search.route) }) {
                                 Text("New conversation")
                             }
-                            if (!isConnected) TextButton(onClick = { viewModel.connectWebSocket(); viewModel.syncChats() }) {
+                            if (!isConnected) TextButton(onClick = { viewModel.connectWebSocket(); viewModel.syncChats(userInitiated = true) }) {
                                 Text("Reconnect")
                             }
                         }

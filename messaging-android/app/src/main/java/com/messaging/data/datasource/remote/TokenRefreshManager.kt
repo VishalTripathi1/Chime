@@ -62,6 +62,7 @@ class TokenRefreshManager(
                     val refreshToken = tokenManager.refreshToken.firstOrNull()
 
                     if (refreshToken.isNullOrBlank()) {
+                        tokenManager.expireSession(refreshToken)
                         Log.e(
                             "TokenRefreshManager",
                             "No refresh token available"
@@ -92,6 +93,12 @@ class TokenRefreshManager(
                         .use { response ->
 
                             if (!response.isSuccessful) {
+                                // The server has rejected the renewal credential. Reconnecting
+                                // with it forever cannot succeed; request a fresh login instead.
+                                // Timeouts and 5xx remain retryable and preserve the session.
+                                if (response.code == 400 || response.code == 401) {
+                                    tokenManager.expireSession(refreshToken)
+                                }
                                 Log.e(
                                     "TokenRefreshManager",
                                     "Refresh request failed: HTTP ${response.code}"

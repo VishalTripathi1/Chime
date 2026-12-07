@@ -57,6 +57,9 @@ class WebSocketClient(
     val connectionStatus: StateFlow<Boolean> =
         _connectionStatus
 
+    private val _connectionError = MutableStateFlow<String?>(null)
+    val connectionError: StateFlow<String?> = _connectionError
+
     private val scope =
         CoroutineScope(
             Dispatchers.IO + SupervisorJob()
@@ -65,8 +68,7 @@ class WebSocketClient(
     @Volatile
     private var isClosedIntentionally = false
 
-    @Volatile
-    private var isConnecting = false
+    private val isConnecting = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private var reconnectDelay = 2000L
 
@@ -102,12 +104,11 @@ class WebSocketClient(
 
             if (
                 _connectionStatus.value ||
-                isConnecting
+                !isConnecting.compareAndSet(false, true)
             ) {
                 return@launch
             }
 
-            isConnecting = true
 
             // Everything below runs under try/catch so isConnecting cannot be left stranded at
             // true. If it ever were - a DataStore read throwing, newWebSocket() refusing the
@@ -124,12 +125,12 @@ class WebSocketClient(
                         "Cannot connect to WebSockets: Access token is missing"
                     )
 
-                    isConnecting = false
+                    isConnecting.set(false)
                     return@launch
                 }
 
                 val url =
-                    "${Constants.WS_BASE_URL}?token=$token"
+                    Constants.WS_BASE_URL
 
                 Log.d(
                     "WebSocketClient",
@@ -139,6 +140,7 @@ class WebSocketClient(
                 val request =
                     Request.Builder()
                         .url(url)
+                        .header("Authorization", "Bearer $token")
                         .build()
 
                 val generation = connectionGeneration.incrementAndGet()
@@ -171,8 +173,9 @@ class WebSocketClient(
                                     "WebSocket connection opened successfully"
                                 )
 
+                                _connectionError.value = null
                                 _connectionStatus.value = true
-                                isConnecting = false
+                                isConnecting.set(false)
                                 reconnectDelay = 2000L
                                 reconnectScheduled = false
                             }
@@ -237,7 +240,8 @@ class WebSocketClient(
                                 if (!isCurrent()) return
 
                                 _connectionStatus.value = false
-                                isConnecting = false
+                                _connectionError.value = "Live connection closed ($code). Reconnecting…"
+                                isConnecting.set(false)
 
                                 triggerReconnect()
                             }
@@ -259,7 +263,12 @@ class WebSocketClient(
                                 if (!isCurrent()) return
 
                                 _connectionStatus.value = false
-                                isConnecting = false
+                                _connectionError.value = when (responseCode) {
+                                    401, 403 -> "Live connection rejected (HTTP $responseCode). Renewing session…"
+                                    null -> "Live connection unavailable. Retrying…"
+                                    else -> "Live connection failed (HTTP $responseCode). Retrying…"
+                                }
+                                isConnecting.set(false)
 
                                 /*
                                  * WebSocket authentication is separate from normal
@@ -308,7 +317,11 @@ class WebSocketClient(
                                                 "Unable to refresh token for WebSocket"
                                             )
 
-                                            triggerReconnect()
+                                            if (tokenManager.accessToken.firstOrNull().isNullOrBlank()) {
+                                                disconnect()
+                                            } else {
+                                                triggerReconnect()
+                                            }
                                         }
                                     }
 
@@ -326,7 +339,7 @@ class WebSocketClient(
                     t
                 )
 
-                isConnecting = false
+                isConnecting.set(false)
                 _connectionStatus.value = false
 
                 triggerReconnect()
@@ -417,7 +430,7 @@ class WebSocketClient(
 
         isClosedIntentionally = true
         reconnectScheduled = false
-        isConnecting = false
+        isConnecting.set(false)
 
         // Retire the current listener so the close below cannot report itself as a dropped
         // connection and schedule a reconnect we explicitly do not want.

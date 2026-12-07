@@ -62,8 +62,9 @@ class MainActivity : ComponentActivity() {
         // eager call ran before login, received 401, and was never retried; the server then had
         // no device token to notify. Re-registering after a refresh is harmless (upsert).
         lifecycleScope.launch {
-            tokenManager.accessToken.filterNotNull().collect {
-                registerFcmToken()
+            tokenManager.accessToken.collect { token ->
+                if (token.isNullOrBlank()) chatRepository.disconnectWebSocket()
+                else registerFcmToken()
             }
         }
 
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeSetting by tokenManager.theme.collectAsState(initial = "SYSTEM")
+            val sessionExpired by tokenManager.sessionExpired.collectAsState(initial = false)
             val useDarkTheme = when (themeSetting) {
                 "DARK" -> true
                 "LIGHT" -> false
@@ -81,6 +83,7 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 NavGraph(
                     navController = navController,
+                    sessionExpired = sessionExpired,
                     deepLink = deepLink,
                     onDeepLinkHandled = { pendingDeepLink.value = null }
                 )

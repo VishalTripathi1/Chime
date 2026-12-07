@@ -29,6 +29,7 @@ import com.messaging.presentation.navigation.Screen
 @Composable
 fun LoginScreen(
     navController: NavController,
+    sessionExpired: Boolean = false,
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     var username by remember { mutableStateOf("") }
@@ -95,7 +96,7 @@ fun LoginScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Sign in to access your messages",
+                text = if (sessionExpired) "Your session expired. Sign in to reconnect." else "Sign in to access your messages",
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -34,6 +34,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -201,6 +203,8 @@ fun ChatScreen(
     var searchQuery by rememberSaveable(viewModel.chatId) { mutableStateOf("") }
     var isSearchVisible by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    var messageViewportHeight by remember { mutableStateOf(0) }
+    var composerFocused by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     // See the identical fix + rationale in ChatListScreen.kt - without this, reopening an
@@ -369,16 +373,16 @@ fun ChatScreen(
         }
     }
 
-    // Just tapping the text field (no new message, textState may still be blank) used to leave
-    // the list exactly where it was - the keyboard then opened on top of the last few messages
-    // instead of the list making room and scrolling the latest one into view above it. This
-    // watches the IME's own reported height rather than any focus callback, so it reacts the same
-    // way regardless of what triggered the keyboard (tapping the field, an emoji picker, etc.).
+    // Follow the actual resized viewport, not just the first IME-visible frame.
+    // Keyboard animation continues shrinking the list after that first frame.
     val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
-    val isImeVisible = imeBottomPx > 0
-    LaunchedEffect(isImeVisible) {
-        if (isImeVisible && filteredMessages.isNotEmpty()) {
-            listState.animateScrollToItem(filteredMessages.size - 1)
+    var previousViewportHeight by remember(viewModel.chatId) { mutableStateOf(0) }
+    LaunchedEffect(messageViewportHeight, imeBottomPx) {
+        val shrinking = messageViewportHeight > 0 && previousViewportHeight > messageViewportHeight
+        previousViewportHeight = messageViewportHeight
+        if (filteredMessages.isNotEmpty() && (imeBottomPx > 0 || (composerFocused && shrinking))) {
+            withFrameNanos { }
+            listState.scrollToItem(filteredMessages.lastIndex)
         }
     }
 
@@ -538,6 +542,7 @@ fun ChatScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
                 .background(MaterialTheme.colorScheme.background)
                 .imePadding()
         ) {
@@ -547,6 +552,7 @@ fun ChatScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .onSizeChanged { messageViewportHeight = it.height }
                     .padding(horizontal = 12.dp),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -687,6 +693,7 @@ fun ChatScreen(
                     placeholder = { Text(if (isBlocked) "You blocked this user" else "Message") },
                     modifier = Modifier
                         .weight(1f)
+                        .onFocusChanged { composerFocused = it.isFocused }
                         .clip(RoundedCornerShape(14.dp)),
                     enabled = !isBlocked,
                     colors = TextFieldDefaults.colors(

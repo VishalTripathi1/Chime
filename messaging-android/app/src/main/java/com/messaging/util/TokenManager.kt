@@ -19,6 +19,7 @@ private val Context.dataStore by preferencesDataStore(name = "auth_prefs")
 class TokenManager(private val context: Context) {
 
     companion object {
+        private val SESSION_EXPIRED_KEY = booleanPreferencesKey("session_expired")
         private val ACCESS_TOKEN_KEY = stringPreferencesKey("access_token")
         private val REFRESH_TOKEN_KEY = stringPreferencesKey("refresh_token")
         private val USER_ID_KEY = longPreferencesKey("user_id")
@@ -32,6 +33,7 @@ class TokenManager(private val context: Context) {
 
     suspend fun saveTokens(accessToken: String, refreshToken: String, userId: Long, username: String) {
         context.dataStore.edit { preferences ->
+            preferences[SESSION_EXPIRED_KEY] = false
             preferences[ACCESS_TOKEN_KEY] = accessToken
             preferences[REFRESH_TOKEN_KEY] = refreshToken
             preferences[USER_ID_KEY] = userId
@@ -123,8 +125,25 @@ class TokenManager(private val context: Context) {
         return newId
     }
 
+    val sessionExpired: Flow<Boolean> = context.dataStore.data.map {
+        it[SESSION_EXPIRED_KEY] ?: false
+    }
+
+    /** Keep account identity and cached chats for same-account reauthentication. */
+    suspend fun expireSession(expectedRefreshToken: String?) {
+        context.dataStore.edit { preferences ->
+            // A response for an old session must not invalidate a newer login.
+            if (preferences[REFRESH_TOKEN_KEY] == expectedRefreshToken) {
+                preferences.remove(ACCESS_TOKEN_KEY)
+                preferences.remove(REFRESH_TOKEN_KEY)
+                preferences[SESSION_EXPIRED_KEY] = true
+            }
+        }
+    }
+
     suspend fun clearTokens() {
         context.dataStore.edit { preferences ->
+            preferences.remove(SESSION_EXPIRED_KEY)
             preferences.remove(ACCESS_TOKEN_KEY)
             preferences.remove(REFRESH_TOKEN_KEY)
             preferences.remove(USER_ID_KEY)

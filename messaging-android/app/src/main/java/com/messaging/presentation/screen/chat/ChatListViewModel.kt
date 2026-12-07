@@ -16,6 +16,7 @@ import javax.inject.Inject
 @HiltViewModel
 class ChatListViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
+    private val webSocketClient: com.messaging.data.datasource.remote.WebSocketClient,
     private val tokenManager: TokenManager
 ) : ViewModel() {
 
@@ -24,6 +25,8 @@ class ChatListViewModel @Inject constructor(
 
     val isConnected: StateFlow<Boolean> = chatRepository.observeWebSocketConnection()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val connectionError = webSocketClient.connectionError
 
     val currentUserId: StateFlow<Long> = tokenManager.userId
         .map { it ?: 0L }
@@ -35,20 +38,34 @@ class ChatListViewModel @Inject constructor(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage
 
-    fun clearError() { _errorMessage.value = null }
+    private var dismissedSyncError: String? = null
+    private var lastSyncError: String? = null
+
+    fun clearError(message: String? = _errorMessage.value) {
+        if (_errorMessage.value != message) return
+        if (message == lastSyncError) dismissedSyncError = message
+        _errorMessage.value = null
+    }
 
     init {
         connectWebSocket()
         syncChats()
     }
 
-    fun syncChats() {
+    fun syncChats(userInitiated: Boolean = false) {
         if (_isSyncing.value) return
+        if (userInitiated) dismissedSyncError = null
         _isSyncing.value = true
         viewModelScope.launch {
             try {
-                chatRepository.syncChats().onFailure {
-                    _errorMessage.value = "Couldn't refresh conversations. Your saved chats are still available."
+                chatRepository.syncChats().onSuccess {
+                    if (_errorMessage.value == lastSyncError) _errorMessage.value = null
+                    lastSyncError = null
+                    dismissedSyncError = null
+                }.onFailure {
+                    val message = com.messaging.data.repository.conversationSyncError(it)
+                    lastSyncError = message
+                    if (message != dismissedSyncError) _errorMessage.value = message
                 }
             } finally {
                 _isSyncing.value = false

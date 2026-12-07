@@ -37,6 +37,7 @@ data class PendingDeepLink(val chatId: Long, val nonce: Long)
 fun NavGraph(
     navController: NavHostController,
     deepLink: PendingDeepLink? = null,
+    sessionExpired: Boolean = false,
     onDeepLinkHandled: () -> Unit = {}
 ) {
     // Deep links are applied by watching the current destination rather than by guessing at
@@ -54,7 +55,18 @@ fun NavGraph(
     // then recorded meant a second tap on the same chat produced no state change at all.
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
+    LaunchedEffect(sessionExpired, currentRoute) {
+        if (sessionExpired && currentRoute != null && currentRoute != Screen.Splash.route
+            && currentRoute != Screen.Login.route && currentRoute != Screen.Register.route) {
+            navController.navigate(Screen.Login.route) {
+                popUpTo(navController.graph.id) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
     LaunchedEffect(deepLink, currentRoute) {
+        if (sessionExpired) { onDeepLinkHandled(); return@LaunchedEffect }
         val target = deepLink ?: return@LaunchedEffect
 
         // Startup routing hasn't settled yet - retry when the destination changes.
@@ -82,7 +94,7 @@ fun NavGraph(
         }
 
         composable(Screen.Login.route) {
-            LoginScreen(navController = navController)
+            LoginScreen(navController = navController, sessionExpired = sessionExpired)
         }
         
         composable(Screen.Register.route) {

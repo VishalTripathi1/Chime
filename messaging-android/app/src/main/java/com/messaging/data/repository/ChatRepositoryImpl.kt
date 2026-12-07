@@ -301,11 +301,11 @@ class ChatRepositoryImpl @Inject constructor(
             }
 
             if (!privateResponse.isSuccessful) {
-                Result.failure(Exception(parseErrorMessage(privateResponse, "Failed to sync chats")))
+                Result.failure(ChatSyncException("Conversations", privateResponse.code()))
             } else if (!archivedResponse.isSuccessful) {
-                Result.failure(Exception(parseErrorMessage(archivedResponse, "Failed to sync archived chats")))
+                Result.failure(ChatSyncException("Archived conversations", archivedResponse.code()))
             } else if (!groupsResponse.isSuccessful) {
-                Result.failure(Exception(parseErrorMessage(groupsResponse, "Failed to sync groups")))
+                Result.failure(ChatSyncException("Groups", groupsResponse.code()))
             } else {
                 Result.success(Unit)
             }
