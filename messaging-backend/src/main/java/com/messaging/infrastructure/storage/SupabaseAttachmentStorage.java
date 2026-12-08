@@ -46,7 +46,7 @@ public class SupabaseAttachmentStorage {
                 response.body().close();
                 return ResponseEntity.status(response.statusCode() == 404 || response.statusCode() == 400 ? 404 : 502).build();
             }
-            return ResponseEntity.ok().contentType(MediaType.parseMediaType(response.headers().firstValue("content-type").orElse("application/octet-stream")))
+            return ResponseEntity.ok().header("Cache-Control", "private, no-store").contentType(MediaType.parseMediaType(response.headers().firstValue("content-type").orElse("application/octet-stream")))
                     .header("Content-Disposition", "inline; filename=\"" + filename + "\"")
                     .body(new InputStreamResource(response.body()));
         } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Download interrupted", e); }

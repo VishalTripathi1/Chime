@@ -30,6 +30,7 @@ import com.messaging.domain.dto.request.ContactSyncRequest;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
+    private final AttachmentAccessService attachmentAccessService;
     private final UserProfileRepository userProfileRepository;
     private final UserSettingsRepository userSettingsRepository;
 
@@ -119,6 +120,8 @@ public class UserServiceImpl implements UserService {
             profile.setBio(request.getBio());
         }
         if (request.getProfilePictureUrl() != null) {
+            if (!request.getProfilePictureUrl().isBlank() && !request.getProfilePictureUrl().equals(profile.getProfilePictureUrl()))
+                attachmentAccessService.requireOwnedUpload(request.getProfilePictureUrl(), userId);
             profile.setProfilePictureUrl(request.getProfilePictureUrl().isBlank()
                     ? null
                     : request.getProfilePictureUrl());

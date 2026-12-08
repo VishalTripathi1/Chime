@@ -36,6 +36,7 @@ public class MessageServiceImpl implements MessageService {
     private final ReadReceiptRepository readReceiptRepository;
     private final GroupRepository groupRepository;
     private final AttachmentRepository attachmentRepository;
+    private final AttachmentAccessService attachmentAccessService;
     private final MessageReactionRepository messageReactionRepository;
     private final GroupMemberRepository groupMemberRepository;
     private final ChatUserPreferenceRepository chatUserPreferenceRepository;
@@ -244,6 +245,9 @@ public class MessageServiceImpl implements MessageService {
             throw new BadRequestException("Must specify chatId, groupId, or recipientId");
         }
 
+        if (request.getAttachmentPath() != null) {
+            attachmentAccessService.requireOwnedUpload(request.getAttachmentPath(), senderId);
+        }
         Message message = Message.builder()
                 .chat(chat)
                 .group(group)

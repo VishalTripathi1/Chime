@@ -16,6 +16,8 @@ import java.util.Optional;
 @Repository
 public interface UserProfileRepository extends JpaRepository<UserProfile, Long> {
 
+    boolean existsByProfilePictureUrl(String path);
+
     Optional<UserProfile> findByUserId(Long userId);
 
     /**

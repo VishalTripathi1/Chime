@@ -20,6 +20,7 @@ class TokenAuthenticator(
         response: Response
     ): Request? {
 
+        if (!com.messaging.util.AttachmentFiles.isBackendUrl(response.request.url.toString())) return null
         // Avoid infinite retry loops.
         if (responseCount(response) >= 2) {
             return null

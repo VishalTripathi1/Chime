@@ -23,13 +23,15 @@ import static org.mockito.Mockito.*;
 class GroupEndpointSecurityTest {
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class})
-    @Import({SecurityConfig.class, JwtAuthenticationFilter.class, GroupController.class})
+    @Import({SecurityConfig.class, JwtAuthenticationFilter.class, GroupController.class, com.messaging.presentation.controller.AttachmentController.class})
     static class App {}
 
     @org.springframework.boot.test.web.server.LocalServerPort int port;
     @MockBean JwtProvider jwt;
     @MockBean CustomUserDetailsService users;
     @MockBean GroupService groups;
+    @MockBean com.messaging.application.service.AttachmentAccessService attachmentAccess;
+    @MockBean com.messaging.infrastructure.storage.SupabaseAttachmentStorage storage;
 
     @BeforeEach void authenticate() {
         when(jwt.validateAccessToken("test-access")).thenReturn(true);
@@ -66,6 +68,25 @@ class GroupEndpointSecurityTest {
         var authenticated = java.net.http.HttpRequest.newBuilder(endpoint).header("Authorization", "Bearer test-access").DELETE().build();
         assertThat(client.send(authenticated, java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(204);
         verify(groups).deleteGroup(7L, 10L);
+    }
+
+    @Test void attachmentEndpointRejectsAnonymousAndUnrelatedUsersBeforeReadingStorage() throws Exception {
+        String path = "/v1/attachments/download/security-test-private.jpg";
+        var endpoint = java.net.URI.create("http://localhost:" + port + "/api" + path);
+        var client = java.net.http.HttpClient.newHttpClient();
+        var anonymous = java.net.http.HttpRequest.newBuilder(endpoint).GET().build();
+        assertThat(client.send(anonymous, java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+        var authenticated = java.net.http.HttpRequest.newBuilder(endpoint).header("Authorization", "Bearer test-access").GET().build();
+        assertThat(client.send(authenticated, java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(404);
+        verifyNoInteractions(storage);
+        when(attachmentAccess.canRead(path, 7L)).thenReturn(true);
+        when(storage.enabled()).thenReturn(true);
+        when(storage.download("security-test-private.jpg")).thenReturn(ResponseEntity.ok().header("Cache-Control", "private, no-store")
+                .body(new org.springframework.core.io.ByteArrayResource("private bytes".getBytes())));
+        var response = client.send(authenticated, java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("private bytes");
+        assertThat(response.headers().firstValue("Cache-Control")).contains("private, no-store");
     }
 
     @Test void protectedRoutesStillRejectMissingTokens() throws Exception {

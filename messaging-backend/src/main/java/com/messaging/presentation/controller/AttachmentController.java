@@ -28,15 +28,14 @@ import java.util.UUID;
 public class AttachmentController {
 
     private final Path fileStorageLocation;
+    private final com.messaging.application.service.AttachmentAccessService access;
     private final com.messaging.infrastructure.storage.SupabaseAttachmentStorage cloud;
-
-    public AttachmentController(String uploadDirectory) {
-        this(uploadDirectory, new com.messaging.infrastructure.storage.SupabaseAttachmentStorage("", "", "chime-attachments"));
-    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public AttachmentController(@Value("${app.file.upload-dir:./volume/uploads}") String uploadDirectory,
-            com.messaging.infrastructure.storage.SupabaseAttachmentStorage cloud) {
+            com.messaging.infrastructure.storage.SupabaseAttachmentStorage cloud,
+            com.messaging.application.service.AttachmentAccessService access) {
+        this.access = access;
         this.cloud = cloud;
         this.fileStorageLocation = Paths.get(uploadDirectory).toAbsolutePath().normalize();
         try {
@@ -47,7 +46,8 @@ public class AttachmentController {
     }
 
     @PostMapping("/upload")
-    public ResponseEntity<Map<String, Object>> uploadFile(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<Map<String, Object>> uploadFile(@RequestParam("file") MultipartFile file,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.messaging.infrastructure.security.CustomUserPrincipal principal) {
         if (file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
             return ResponseEntity.badRequest().build();
         }
@@ -65,6 +65,7 @@ public class AttachmentController {
         String rawFileName = StringUtils.hasText(originalFileName)
                 ? StringUtils.cleanPath(originalFileName) : "file";
         String safeFileName = rawFileName.replaceAll("[^a-zA-Z0-9\\.\\-_]", "_");
+        safeFileName = safeFileName.replace("..", "_");
         String uniqueFileName = UUID.randomUUID().toString() + "_" + safeFileName;
         
         try {
@@ -80,6 +81,7 @@ public class AttachmentController {
 
             String downloadUri = "/v1/attachments/download/" + uniqueFileName;
 
+            access.register(downloadUri, principal.getId());
             Map<String, Object> response = new HashMap<>();
             response.put("filePath", downloadUri);
             response.put("fileName", rawFileName);
@@ -93,7 +95,11 @@ public class AttachmentController {
     }
 
     @GetMapping("/download/{fileName:.+}")
-    public ResponseEntity<Resource> downloadFile(@PathVariable String fileName) {
+    public ResponseEntity<Resource> downloadFile(@PathVariable String fileName,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.messaging.infrastructure.security.CustomUserPrincipal principal) {
+        if (principal == null) return ResponseEntity.status(401).build();
+        if (!access.canRead(com.messaging.application.service.AttachmentAccessService.path(fileName), principal.getId()))
+            return ResponseEntity.notFound().build();
         try {
             String decodedName = java.net.URLDecoder.decode(fileName, java.nio.charset.StandardCharsets.UTF_8);
             Path filePath = this.fileStorageLocation.resolve(fileName).normalize();
@@ -119,6 +125,7 @@ public class AttachmentController {
                 }
 
                 return ResponseEntity.ok()
+                        .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                         .contentType(MediaType.parseMediaType(contentType))
                         .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
                         .body(resource);

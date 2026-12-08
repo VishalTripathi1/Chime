@@ -15,7 +15,7 @@ class AuthInterceptorTest {
         val manager = mock<TokenManager>()
         whenever(manager.accessToken).thenReturn(flowOf("current-token"))
         val chain = mock<Interceptor.Chain>()
-        val request = Request.Builder().url("https://example.com/ws")
+        val request = Request.Builder().url(com.messaging.util.Constants.BASE_URL + "ws")
             .header("Authorization", "Bearer stale-token").build()
         whenever(chain.request()).thenReturn(request)
         whenever(chain.proceed(any())).thenAnswer {
@@ -24,5 +24,17 @@ class AuthInterceptorTest {
             Response.Builder().request(sent).protocol(Protocol.HTTP_1_1).code(200).message("OK").build()
         }
         assertEquals(200, AuthInterceptor(manager).intercept(chain).code)
+    }
+    @Test fun neverSendsAccountTokenToAnExternalHost() {
+        val manager = mock<TokenManager>()
+        whenever(manager.accessToken).thenReturn(flowOf("private-token"))
+        val chain = mock<Interceptor.Chain>()
+        whenever(chain.request()).thenReturn(Request.Builder().url("https://example.com/photo.jpg").build())
+        whenever(chain.proceed(any())).thenAnswer {
+            val sent = it.getArgument<Request>(0)
+            assertNull(sent.header("Authorization"))
+            Response.Builder().request(sent).protocol(Protocol.HTTP_1_1).code(200).message("OK").build()
+        }
+        AuthInterceptor(manager).intercept(chain)
     }
 }

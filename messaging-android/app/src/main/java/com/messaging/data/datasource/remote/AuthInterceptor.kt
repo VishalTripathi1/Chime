@@ -13,7 +13,7 @@ class AuthInterceptor(private val tokenManager: TokenManager) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val requestBuilder = chain.request().newBuilder()
         val token = runBlocking { tokenManager.accessToken.firstOrNull() }
-        if (!token.isNullOrBlank()) {
+        if (!token.isNullOrBlank() && com.messaging.util.AttachmentFiles.isBackendUrl(chain.request().url.toString())) {
             requestBuilder.header("Authorization", "Bearer $token")
         }
         return chain.proceed(requestBuilder.build())

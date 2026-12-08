@@ -48,7 +48,7 @@ fun AttachmentCard(message: Message, isOwnMessage: Boolean, accessToken: String?
     var busy by remember(message.id) { mutableStateOf(false) }
     var error by remember(message.id) { mutableStateOf<String?>(null) }
     var preview by remember(message.id) { mutableStateOf(false) }
-    var localFile by remember(message.id) { mutableStateOf<File?>(null) }
+    var localFile by remember(message.id, accessToken) { mutableStateOf<File?>(null) }
     var saveFile by remember { mutableStateOf<File?>(null) }
     var playing by remember(message.id) { mutableStateOf(false) }
     var position by remember(message.id) { mutableStateOf(0) }
@@ -90,7 +90,8 @@ fun AttachmentCard(message: Message, isOwnMessage: Boolean, accessToken: String?
         error = null
         scope.launch {
             try {
-                val file = localFile ?: AttachmentFiles.download(context, address ?: error("Attachment address is missing"), name)
+                val file = localFile ?: AttachmentFiles.download(context, address ?: error("Attachment address is missing"), name, accessToken,
+                    (context.applicationContext as com.messaging.MessagingApp).attachmentHttpClient)
                 localFile = file
                 action(file)
             } catch (t: Throwable) { report(t) }
@@ -126,7 +127,7 @@ fun AttachmentCard(message: Message, isOwnMessage: Boolean, accessToken: String?
         }
     }
     var attachmentMenu by remember { mutableStateOf(false) }
-    val imageRequest = remember(address, retry) {
+    val imageRequest = remember(address, retry, accessToken) {
         ImageRequest.Builder(context).data(address).crossfade(true).build()
     }
     Column(Modifier.widthIn(max = 260.dp)) {

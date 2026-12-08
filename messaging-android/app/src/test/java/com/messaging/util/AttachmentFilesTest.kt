@@ -26,7 +26,7 @@ class AttachmentFilesTest {
         val server = ServerSocket(0)
         var hits = 0
         val worker = thread(isDaemon = true) {
-            repeat(2) {
+            repeat(3) {
                 server.accept().use { socket ->
                     val reader = socket.getInputStream().bufferedReader()
                     val request = reader.readLine()
@@ -45,6 +45,9 @@ class AttachmentFilesTest {
             assertEquals("attachment bytes", saved.readText())
             assertEquals(saved, AttachmentFiles.download(context, "$base/good", "file.txt"))
             assertEquals(1, hits)
+            val anotherSession = AttachmentFiles.download(context, "$base/good", "file.txt", "other-session")
+            assertNotEquals(saved, anotherSession)
+            assertEquals(2, hits)
             val failure = runCatching { AttachmentFiles.download(context, "$base/missing", "lost.jpg") }.exceptionOrNull()
             assertTrue(failure?.message.orEmpty().contains("send it again"))
             assertFalse(folder.root.walk().any { it.extension == "part" })

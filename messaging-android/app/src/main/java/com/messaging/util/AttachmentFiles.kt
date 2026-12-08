@@ -14,10 +14,19 @@ object AttachmentFiles {
     fun url(path: String): String {
         val clean = path.trim()
         require(clean.isNotEmpty()) { "Attachment has no download address" }
-        if (clean.startsWith("https://")) return clean
+        if (clean.startsWith("https://")) {
+            require(isBackendUrl(clean)) { "Untrusted attachment address" }
+            return clean
+        }
         require(!clean.contains("://") && !clean.startsWith("//")) { "Invalid attachment address" }
         return Constants.ATTACHMENT_BASE_URL + "/" + clean.removePrefix("/").removePrefix("api/")
     }
+
+    fun isBackendUrl(address: String): Boolean = runCatching {
+        val target = java.net.URI(address)
+        val backend = java.net.URI(Constants.BASE_URL)
+        target.scheme == backend.scheme && target.host == backend.host && target.port == backend.port && target.path.startsWith(backend.path)
+    }.getOrDefault(false)
 
     fun mime(type: String?, name: String?): String = type?.takeIf { it.contains('/') && it != "application/octet-stream" }
         ?: URLConnection.guessContentTypeFromName(name.orEmpty()) ?: "application/octet-stream"
@@ -28,20 +37,20 @@ object AttachmentFiles {
         else -> "Couldn't download this file (HTTP $code). Please retry."
     }
 
-    suspend fun download(context: Context, address: String, name: String): File = withContext(Dispatchers.IO) {
+    suspend fun download(context: Context, address: String, name: String, accessToken: String? = null, client: okhttp3.OkHttpClient = okhttp3.OkHttpClient()): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "attachments").apply { mkdirs() }
-        val hash = MessageDigest.getInstance("SHA-256").digest(address.toByteArray()).joinToString("") { "%02x".format(it) }
+        val hash = MessageDigest.getInstance("SHA-256").digest((address + "|" + accessToken.orEmpty()).toByteArray()).joinToString("") { "%02x".format(it) }
         val safeName = name.substringAfterLast('/').replace(Regex("[^a-zA-Z0-9._-]"), "_").takeLast(100).ifBlank { "attachment" }
         val target = File(dir, "${hash}_$safeName")
         if (target.isFile && target.length() > 0) return@withContext target
         val temporary = File.createTempFile("download-", ".part", dir)
-        val connection = URL(address).openConnection() as HttpURLConnection
+        val call = client.newCall(okhttp3.Request.Builder().url(address).build())
         try {
-            connection.connectTimeout = 150_000
-            connection.readTimeout = 60_000
-            if (connection.responseCode !in 200..299) throw java.io.IOException(error(connection.responseCode))
-            if (connection.contentType?.startsWith("text/html") == true) throw java.io.IOException("Server is starting. Please retry shortly.")
-            connection.inputStream.use { input -> temporary.outputStream().use { output ->
+            call.execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException(error(response.code))
+            val body = response.body ?: throw java.io.IOException("The downloaded file is empty")
+            if (body.contentType()?.toString()?.startsWith("text/html") == true) throw java.io.IOException("Server is starting. Please retry shortly.")
+            body.byteStream().use { input -> temporary.outputStream().use { output ->
                 val buffer = ByteArray(8192)
                 var total = 0L
                 while (true) {
@@ -53,12 +62,13 @@ object AttachmentFiles {
                     output.write(buffer, 0, count)
                 }
                 if (total == 0L) throw java.io.IOException("The downloaded file is empty")
-                if (connection.contentLengthLong >= 0 && total != connection.contentLengthLong) throw java.io.IOException("Download was interrupted. Please retry.")
+                if (body.contentLength() >= 0 && total != body.contentLength()) throw java.io.IOException("Download was interrupted. Please retry.")
             } }
+            }
             if (!temporary.renameTo(target)) throw java.io.IOException("Couldn't save the downloaded file")
             target
         } finally {
-            connection.disconnect()
+            call.cancel()
             temporary.delete()
         }
     }

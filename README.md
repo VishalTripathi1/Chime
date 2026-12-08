@@ -280,8 +280,13 @@ files while their message records remain. Existing erased files must be resent.
    your project and credentials.
 
 Do not put the service-role key in Android, Git, or chat. No public bucket or anonymous
-upload policy is needed. Downloads keep the existing unguessable attachment URLs through
-our backend; this does not introduce per-conversation attachment authorization.
+upload policy is needed. Downloads keep the existing attachment URLs through our backend, but now require a valid
+Chime login and conversation membership. New uploads are bound to their uploader so another
+account cannot claim a known file URL. Profile photos remain visible to signed-in users.
+Deploy this backend together with the updated APK: old clients that omit authentication on
+image/download requests will receive HTTP 401. The private Supabase bucket must remain private;
+public bucket URLs would bypass the backend's access checks. This is access control, not
+end-to-end encryption; project administrators can still access stored files.
 A configured cloud upload failure never falls back to temporary disk. If configuration is
 absent, local storage remains available for development and old deployments.
 

@@ -14,6 +14,14 @@ import java.util.List;
  */
 @Repository
 public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
+    boolean existsByFilePath(String path);
+
+    @Query("SELECT CASE WHEN COUNT(a) > 0 THEN true ELSE false END FROM Attachment a " +
+           "LEFT JOIN a.message.chat c WHERE a.filePath = :path AND a.message.isDeleted = false AND " +
+           "(c.user1.id = :userId OR c.user2.id = :userId OR " +
+           "EXISTS (SELECT gm.id FROM GroupMember gm WHERE gm.group = a.message.group AND gm.user.id = :userId))")
+    boolean canRead(@Param("path") String path, @Param("userId") Long userId);
+
     java.util.List<Attachment> findByMessageId(Long messageId);
 
     @org.springframework.data.jpa.repository.Modifying
