@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MessagingApp</string>
+    <string name="app_name">Chime</string>
+    <string name="app_logo_description">Chime logo</string>
 </resources>

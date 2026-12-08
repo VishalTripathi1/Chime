@@ -72,14 +72,14 @@ fun SplashScreen(
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_app_logo),
-                contentDescription = "Messaging app logo",
+                contentDescription = androidx.compose.ui.res.stringResource(com.messaging.R.string.app_logo_description),
                 modifier = Modifier.size(100.dp)
             )
 
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Messaging App",
+                text = androidx.compose.ui.res.stringResource(com.messaging.R.string.app_name),
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

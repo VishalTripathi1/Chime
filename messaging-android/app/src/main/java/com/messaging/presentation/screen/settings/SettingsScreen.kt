@@ -248,7 +248,7 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Messaging App v1.0.0",
+                            text = androidx.compose.ui.res.stringResource(com.messaging.R.string.app_name) + " v" + com.messaging.BuildConfig.VERSION_NAME,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )

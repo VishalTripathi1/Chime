@@ -74,7 +74,7 @@ fun RegisterScreen(
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_app_logo),
-                contentDescription = "Messaging app logo",
+                contentDescription = androidx.compose.ui.res.stringResource(com.messaging.R.string.app_logo_description),
                 modifier = Modifier.size(72.dp)
             )
 
