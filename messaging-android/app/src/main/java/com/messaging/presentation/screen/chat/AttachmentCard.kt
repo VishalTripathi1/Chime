@@ -125,12 +125,13 @@ fun AttachmentCard(message: Message, isOwnMessage: Boolean, accessToken: String?
             } else openExternal(file)
         }
     }
+    var attachmentMenu by remember { mutableStateOf(false) }
     val imageRequest = remember(address, retry) {
         ImageRequest.Builder(context).data(address).crossfade(true).build()
     }
-    Column(Modifier.widthIn(max = 280.dp)) {
+    Column(Modifier.widthIn(max = 260.dp)) {
         if (photo) {
-            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+            Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                 .combinedClickable(onClick = { open() }, onLongClick = { onLongClick?.invoke() }), contentAlignment = Alignment.Center) {
                 SubcomposeAsyncImage(model = localFile ?: imageRequest, contentDescription = "Photo attachment. Tap to open",
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
@@ -146,9 +147,13 @@ fun AttachmentCard(message: Message, isOwnMessage: Boolean, accessToken: String?
         } else {
             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { open() }, onLongClick = { onLongClick?.invoke() }).padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(if (voice) { if (playing) Icons.Default.Pause else Icons.Default.PlayArrow }
-                    else if (mime.startsWith("video/")) Icons.Default.Videocam else Icons.Default.Description,
-                    contentDescription = "Open attachment", modifier = Modifier.size(32.dp))
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = .12f)) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        Icon(if (voice) { if (playing) Icons.Default.Pause else Icons.Default.PlayArrow }
+                            else if (mime.startsWith("video/")) Icons.Default.Videocam else Icons.Default.Description,
+                            contentDescription = "Open attachment", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                    }
+                }
                 Column(Modifier.weight(1f)) {
                     Text(if (voice) "Voice message" else name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(if (voice && ready) "${position / 60000}:${((position / 1000) % 60).toString().padStart(2, '0')} / ${duration / 60000}:${((duration / 1000) % 60).toString().padStart(2, '0')}"
@@ -158,11 +163,29 @@ fun AttachmentCard(message: Message, isOwnMessage: Boolean, accessToken: String?
             if (voice && ready) Slider(value = position.toFloat().coerceIn(0f, duration.toFloat().coerceAtLeast(1f)),
                 onValueChange = { position = it.toInt(); player.seekTo(position) }, valueRange = 0f..duration.toFloat().coerceAtLeast(1f))
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Downloading…", style = MaterialTheme.typography.bodySmall) }
+        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(6.dp))
+                Text("Downloading…", style = MaterialTheme.typography.labelSmall)
+            } else if (photo) {
+                Icon(Icons.Default.Photo, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text(formatFileSize(message.attachmentFileSize ?: 0), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { transfer { openExternal(it) } }, enabled = !busy) { Icon(Icons.Default.OpenInNew, "Open with another app") }
-            IconButton(onClick = { transfer { saveFile = it; saveLauncher.launch(name) } }, enabled = !busy) { Icon(Icons.Default.Download, "Save attachment") }
+            Box {
+                IconButton(onClick = { attachmentMenu = true }, enabled = !busy, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.MoreHoriz, "Attachment options", modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }) {
+                    DropdownMenuItem(text = { Text("Save to device") }, leadingIcon = { Icon(Icons.Default.Download, null) },
+                        onClick = { attachmentMenu = false; transfer { saveFile = it; saveLauncher.launch(name) } })
+                    DropdownMenuItem(text = { Text("Open with") }, leadingIcon = { Icon(Icons.Default.OpenInNew, null) },
+                        onClick = { attachmentMenu = false; transfer { openExternal(it) } })
+                }
+            }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }

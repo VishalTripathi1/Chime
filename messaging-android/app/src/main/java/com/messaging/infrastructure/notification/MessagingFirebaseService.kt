@@ -239,7 +239,7 @@ class MessagingFirebaseService : FirebaseMessagingService() {
         )
 
         val notification = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(com.messaging.R.drawable.ic_notification_chime)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
