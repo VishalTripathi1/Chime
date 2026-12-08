@@ -20,6 +20,11 @@ class AttachmentFilesTest {
         assertEquals("image/jpeg", AttachmentFiles.mime("application/octet-stream", "photo.jpg"))
         assertTrue(runCatching { AttachmentFiles.url("file:///private/file") }.isFailure)
     }
+    @Test fun spreadsheetTypesWorkWithGenericAndIncorrectProviderMetadata() {
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", AttachmentFiles.mime("application/zip", "Report.XLSX"))
+        assertEquals("application/vnd.ms-excel", AttachmentFiles.mime(null, "report.xls"))
+        assertEquals("text/csv", AttachmentFiles.mime("text/plain", "report.csv"))
+    }
     @Test fun downloadsRealBytesCachesThemAndDoesNotSaveErrorPages() = runBlocking<Unit> {
         val context = mock<Context>()
         whenever(context.cacheDir).thenReturn(folder.root)

@@ -49,16 +49,28 @@ public class AttachmentController {
     public ResponseEntity<Map<String, Object>> uploadFile(@RequestParam("file") MultipartFile file,
             @org.springframework.security.core.annotation.AuthenticationPrincipal com.messaging.infrastructure.security.CustomUserPrincipal principal) {
         if (file.isEmpty() || file.getSize() > 10L * 1024 * 1024) {
-            return ResponseEntity.badRequest().build();
+            return ResponseEntity.badRequest().body(Map.of("message", "Choose a non-empty file up to 10 MB."));
         }
 
         String contentType = file.getContentType();
+        String extension = StringUtils.getFilenameExtension(file.getOriginalFilename());
+        if (extension != null) {
+            contentType = switch (extension.toLowerCase(java.util.Locale.ROOT)) {
+                case "xls" -> "application/vnd.ms-excel";
+                case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                case "csv" -> "text/csv";
+                default -> contentType;
+            };
+        }
         if (contentType == null || !(contentType.startsWith("image/")
                 || contentType.startsWith("audio/")
                 || contentType.startsWith("video/")
                 || contentType.equals("application/pdf")
-                || contentType.equals("text/plain"))) {
-            return ResponseEntity.badRequest().build();
+                || contentType.equals("text/plain")
+                || contentType.equals("text/csv")
+                || contentType.equals("application/vnd.ms-excel")
+                || contentType.equals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Unsupported file type. Send a photo, video, audio, PDF, text, or Excel file."));
         }
 
         String originalFileName = file.getOriginalFilename();
@@ -90,7 +102,8 @@ public class AttachmentController {
 
             return ResponseEntity.ok(response);
         } catch (IOException e) {
-            return ResponseEntity.status(500).build();
+            org.slf4j.LoggerFactory.getLogger(AttachmentController.class).warn("Attachment upload failed: {}", e.getMessage());
+            return ResponseEntity.status(502).body(Map.of("message", "Couldn't store this file. Please retry or contact support if the problem continues."));
         }
     }
 

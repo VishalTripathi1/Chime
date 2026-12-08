@@ -311,7 +311,7 @@ fun ChatScreen(
                         fileName = cursor.getString(nameIndex)
                     }
                 }
-                val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
+                val mimeType = com.messaging.util.AttachmentFiles.mime(contentResolver.getType(uri), fileName)
                 val msgType = when {
                     mimeType.startsWith("image/") -> "IMAGE"
                     mimeType.startsWith("video/") -> "VIDEO"
@@ -341,6 +341,16 @@ fun ChatScreen(
                 listState.animateScrollToItem(filteredMessages.lastIndex)
             }
         }
+    }
+
+    // Fetch history only when the reader scrolls up to the beginning, never on entry
+    // or while searching. Stable message keys preserve the viewport after prepending.
+    val historyState by remember {
+        derivedStateOf { listState.isScrollInProgress && listState.firstVisibleItemIndex == 0 }
+    }
+    LaunchedEffect(historyState) {
+        if (historyState && hasScrolledToInitialPosition && searchQuery.isBlank() &&
+            messages.isNotEmpty() && hasOlder && !loadingOlder) viewModel.loadOlderMessages()
     }
 
     // Follow the actual resized viewport, not just the first IME-visible frame.
@@ -514,12 +524,6 @@ fun ChatScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .imePadding()
         ) {
-            if (hasOlder && messages.isNotEmpty()) {
-                TextButton(onClick = viewModel::loadOlderMessages, enabled = !loadingOlder,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text(if (loadingOlder) "Loading history…" else "Load older messages")
-                }
-            }
             // Messages Panel
             LazyColumn(
                 state = listState,

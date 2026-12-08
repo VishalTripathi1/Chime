@@ -28,8 +28,18 @@ object AttachmentFiles {
         target.scheme == backend.scheme && target.host == backend.host && target.port == backend.port && target.path.startsWith(backend.path)
     }.getOrDefault(false)
 
-    fun mime(type: String?, name: String?): String = type?.takeIf { it.contains('/') && it != "application/octet-stream" }
-        ?: URLConnection.guessContentTypeFromName(name.orEmpty()) ?: "application/octet-stream"
+    fun mime(type: String?, name: String?): String {
+        // Providers sometimes label Office files as ZIP or generic binary data.
+        val spreadsheetType = when (name.orEmpty().substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)) {
+            "xls" -> "application/vnd.ms-excel"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "csv" -> "text/csv"
+            else -> null
+        }
+        return spreadsheetType ?: type?.substringBefore(';')?.trim()?.lowercase(java.util.Locale.ROOT)
+            ?.takeIf { it.contains('/') && it != "application/octet-stream" }
+            ?: URLConnection.guessContentTypeFromName(name.orEmpty()) ?: "application/octet-stream"
+    }
 
     fun error(code: Int): String = when (code) {
         404, 410 -> "This file is no longer on the server. Ask the sender to send it again."

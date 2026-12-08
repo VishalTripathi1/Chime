@@ -46,9 +46,10 @@ class ChatViewModel @Inject constructor(
     fun clearError() { _errorMessage.value = null }
     private val _loadingOlder = MutableStateFlow(false)
     val loadingOlder = _loadingOlder.asStateFlow()
-    private val _hasOlder = MutableStateFlow(true)
+    private val _hasOlder = MutableStateFlow(false)
     val hasOlder = _hasOlder.asStateFlow()
     private var historyPage = 1
+    private var historySync: Job? = null
     private val _sendingMedia = MutableStateFlow(false)
     val sendingMedia = _sendingMedia.asStateFlow()
 
@@ -259,7 +260,7 @@ class ChatViewModel @Inject constructor(
                 .filter { it }
                 .collect {
                     Log.d("ChatViewModel", "WebSocket reconnected - resyncing messages for chat $chatId")
-                    chatRepository.syncMessages(chatId)
+                    syncMessages()
                 }
         }
 
@@ -290,8 +291,12 @@ class ChatViewModel @Inject constructor(
         // WebSocketClient's isConnecting/connectionStatus guard) so it's safe to call on every
         // resume regardless of current state.
         chatRepository.connectWebSocket()
-        viewModelScope.launch {
-            chatRepository.syncMessages(chatId)
+        if (historySync?.isActive == true) return
+        historySync = viewModelScope.launch {
+            chatRepository.loadOlderMessages(chatId, 0).onSuccess { more ->
+                // Once older pages have been exhausted, a resume must not re-enable them.
+                if (historyPage == 1) _hasOlder.value = more
+            }
         }
     }
 
