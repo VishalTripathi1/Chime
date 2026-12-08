@@ -62,10 +62,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(apiError);
     }
 
+    @ExceptionHandler(org.apache.catalina.connector.ClientAbortException.class)
+    public void handleClientDisconnect(org.apache.catalina.connector.ClientAbortException ex) {
+        // A disconnected client cannot receive an error body. Writing one causes a second
+        // exception when the original response was already streaming an image or other file.
+        log.debug("Client disconnected while receiving a response: {}", ex.getMessage());
+    }
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiError> handleAllExceptions(Exception ex, HttpServletRequest request) {
+    public ResponseEntity<ApiError> handleAllExceptions(Exception ex, HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response) {
         log.error("Unhandled exception: ", ex);
+        if (response.isCommitted()) return null;
+        response.reset();
         ApiError apiError = ApiError.of(HttpStatus.INTERNAL_SERVER_ERROR.value(), "An unexpected error occurred", "Internal Server Error", request.getRequestURI());
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(apiError);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(apiError);
     }
 }
