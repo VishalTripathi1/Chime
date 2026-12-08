@@ -263,3 +263,28 @@ For issues, questions, or contributions:
 Open source for educational purposes
 
 ---
+
+## Durable attachment storage (Supabase Free)
+
+The local upload directory is temporary on Render Free. Restarts and deployments can erase
+files while their message records remain. Existing erased files must be resent.
+
+1. Create a Supabase **Free** project. Do not upgrade or enable paid services.
+2. In Storage, create a **private** bucket named `chime-attachments` (10 MB file limit).
+3. In Render's backend Environment settings, add:
+   - `SUPABASE_URL`: the project's HTTPS URL.
+   - `SUPABASE_SERVICE_ROLE_KEY`: the legacy service-role key, kept only on the backend.
+   - `SUPABASE_STORAGE_BUCKET`: `chime-attachments`.
+4. Deploy the latest backend. Send a new photo, save/open it, then restart the backend and
+   confirm that it still opens. A local test covers the adapter, but this live check requires
+   your project and credentials.
+
+Do not put the service-role key in Android, Git, or chat. No public bucket or anonymous
+upload policy is needed. Downloads keep the existing unguessable attachment URLs through
+our backend; this does not introduce per-conversation attachment authorization.
+A configured cloud upload failure never falls back to temporary disk. If configuration is
+absent, local storage remains available for development and old deployments.
+
+The Free plan currently includes 1 GB storage and has bandwidth/activity limits; check
+https://supabase.com/pricing before setup. Staying on Free avoids paid overages, but capacity
+limits can stop uploads. This is not unlimited storage. No paid plan is required by this code.

@@ -28,8 +28,16 @@ import java.util.UUID;
 public class AttachmentController {
 
     private final Path fileStorageLocation;
+    private final com.messaging.infrastructure.storage.SupabaseAttachmentStorage cloud;
 
-    public AttachmentController(@Value("${app.file.upload-dir:./volume/uploads}") String uploadDirectory) {
+    public AttachmentController(String uploadDirectory) {
+        this(uploadDirectory, new com.messaging.infrastructure.storage.SupabaseAttachmentStorage("", "", "chime-attachments"));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AttachmentController(@Value("${app.file.upload-dir:./volume/uploads}") String uploadDirectory,
+            com.messaging.infrastructure.storage.SupabaseAttachmentStorage cloud) {
+        this.cloud = cloud;
         this.fileStorageLocation = Paths.get(uploadDirectory).toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.fileStorageLocation);
@@ -60,9 +68,14 @@ public class AttachmentController {
         String uniqueFileName = UUID.randomUUID().toString() + "_" + safeFileName;
         
         try {
-            Path targetLocation = this.fileStorageLocation.resolve(uniqueFileName);
-            try (var input = file.getInputStream()) {
-                Files.copy(input, targetLocation, StandardCopyOption.REPLACE_EXISTING);
+            if (cloud.enabled()) {
+                // A failed cloud upload must not silently fall back to disposable server storage.
+                cloud.upload(uniqueFileName, contentType, file.getBytes());
+            } else {
+                Path targetLocation = this.fileStorageLocation.resolve(uniqueFileName);
+                try (var input = file.getInputStream()) {
+                    Files.copy(input, targetLocation, StandardCopyOption.REPLACE_EXISTING);
+                }
             }
 
             String downloadUri = "/v1/attachments/download/" + uniqueFileName;
@@ -110,6 +123,7 @@ public class AttachmentController {
                         .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
                         .body(resource);
             } else {
+                if (cloud.enabled()) return cloud.download(fileName);
                 return ResponseEntity.notFound().build();
             }
         } catch (MalformedURLException | IllegalArgumentException e) {
