@@ -1,295 +1,148 @@
-# Messaging Application - Production-Quality WhatsApp Alternative
+# Chime
 
-A comprehensive messaging application built from scratch for learning and portfolio purposes using only **FREE tools and services**.
+Chime is an Android messaging app built with Kotlin and Jetpack Compose, backed by a Spring Boot server. It supports private conversations, group chats, voice messages, and file sharing.
 
-## 🎯 Features
+The app is still under development. The focus is on getting everyday messaging right: reconnecting reliably, keeping saved chats available, and making attachments easy to send and open.
 
-### MVP (Milestone 1-12)
-- ✅ User Registration & Login with JWT
-- ✅ One-to-One Chat
-- ✅ Group Chat
-- ✅ Real-time Messaging (WebSockets)
-- ✅ Media Sharing (Images, Videos, Documents, Voice)
-- ✅ Offline Support with Auto-Sync
-- ✅ Read Receipts & Delivery Status
-- ✅ Typing Indicators
-- ✅ Message Reactions (Emoji)
-- ✅ Full-Text Search
-- ✅ Firebase Cloud Messaging
-- ✅ Message Edit & Delete
-- ✅ Pin & Archive Chats
-- ✅ User Profiles
-- ✅ Dark Mode Support
-- ✅ Online/Offline Status
+## What it does
 
-### Future Enhancements
-- 🔜 Voice Calls
-- 🔜 Video Calls
-- 🔜 Stories/Status
-- 🔜 Communities
-- 🔜 AI Assistant
-- 🔜 Screen Sharing
-- 🔜 End-to-End Encryption (Signal Protocol)
+- Private and group messaging over WebSockets, with REST APIs for history and account actions.
+- Delivery and read receipts, typing indicators, online status, reactions, and message editing.
+- Chat search, pinning, archiving, blocking, and message deletion.
+- Group settings for names, descriptions, members, and admins. Admins can remove a group from their own list or delete it for everyone.
+- Photos, videos, voice recordings, PDFs, text files, and Excel attachments (`.xls`, `.xlsx`, `.csv`). Uploads are limited to 10 MB. Documents open through a compatible app on the device.
+- Saved conversations through Room, with synchronization after reconnecting and older history loaded on scroll.
+- Firebase push notifications, profile pictures, and light and dark themes.
 
-## 🏗️ Architecture
+Voice and video calls, password recovery, biometric locking, and end-to-end encryption are not implemented.
 
-- **Clean Architecture** with SOLID principles
-- **Layered Architecture**: Presentation → Domain → Data
-- **MVVM** (Android) + **Repository Pattern**
-- **Dependency Injection**: Hilt (Android), Spring (Backend)
-- **Reactive Programming**: Kotlin Coroutines, Java CompletableFuture
-- **Modular & Scalable** design for enterprise applications
+## How it fits together
 
-## 🛠️ Tech Stack
+| Part | Stack | Role |
+| --- | --- | --- |
+| Android app | Kotlin, Compose, Hilt, Room, Retrofit, OkHttp | UI, local messages, networking, notifications |
+| Backend | Java 17, Spring Boot 3.1, Spring Security, JPA | Authentication, messaging, group permissions, file access |
+| Database | PostgreSQL | Accounts, conversations, messages, and attachment records |
+| File storage | Supabase Storage | Attachment bytes |
+| Push notifications | Firebase Cloud Messaging | Notifications when the app is in the background |
+
+The hosted setup uses Render for the backend and Neon for PostgreSQL. Supabase stores files; it does not replace Neon or handle Chime login. Authentication uses the backend's own access and refresh tokens.
+
+```text
+messaging-android/   Android app and unit tests
+messaging-backend/   Spring Boot server, tests, and Dockerfile
+.github/workflows/  Scheduled backend health check
+docker-compose.yml Local PostgreSQL service
+```
+
+## Run locally
+
+Use JDK 17, Maven, and Android Studio with Android SDK 34. The app supports Android 7.0 (API 24) and newer. Docker is only needed for the PostgreSQL option below.
+
+Run commands from the repository root unless noted otherwise.
 
 ### Backend
-- **Framework**: Spring Boot 3.1.0
-- **Language**: Java 17
-- **Database**: PostgreSQL 15
-- **ORM**: Hibernate/JPA
-- **API**: REST + WebSocket
-- **Authentication**: JWT
-- **Build**: Maven
-- **Testing**: JUnit + Mockito
 
-### Android
-- **Language**: Kotlin
-- **UI**: Jetpack Compose + Material Design 3
-- **Architecture**: MVVM + Repository Pattern
-- **Database**: Room
-- **Networking**: Retrofit + OkHttp
-- **DI**: Hilt
-- **Async**: Coroutines + Flow
-- **Notifications**: Firebase Cloud Messaging
+For a quick local start, the `dev` profile uses a file-backed H2 database and disables Firebase push by default:
 
-### DevOps
-- **Container**: Docker (PostgreSQL only)
-- **Version Control**: Git + GitHub
-- **Local Development**: All services run locally
-
-## 📋 Project Structure
-
-```
-messaging-app/
-├── messaging-backend/          # Spring Boot backend
-│   ├── src/main/java/
-│   │   └── com/messaging/
-│   │       ├── config/                  # Configuration
-│   │       ├── domain/                  # Entities & DTOs
-│   │       ├── application/             # Business logic
-│   │       ├── infrastructure/          # Repositories, WebSocket
-│   │       └── presentation/            # Controllers & Exception Handling
-│   └── pom.xml
-│
-├── messaging-android/          # Android app
-│   ├── app/src/main/
-│   │   ├── java/com/messaging/
-│   │   │   ├── di/                      # Hilt modules
-│   │   │   ├── presentation/            # UI Screens & ViewModels
-│   │   │   ├── domain/                  # Use Cases & Entities
-│   │   │   ├── data/                    # Repositories & Data Sources
-│   │   │   └── infrastructure/          # Network, WebSocket
-│   │   └── res/
-│   └── build.gradle.kts
-│
-├── docker-compose.yml          # PostgreSQL container
-├── docs/                        # Documentation
-└── scripts/                     # Utility scripts
-```
-
-## 🚀 Getting Started
-
-### Prerequisites
-- Java 17+
-- Android Studio Giraffe+
-- Docker & Docker Compose
-- Git
-- Maven
-
-### Backend Setup
-
-1. **Start PostgreSQL**
-```bash
-cd "messaging app"
-docker-compose up -d
-```
-
-2. **Navigate to backend**
-```bash
+```sh
 cd messaging-backend
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-3. **Build and run**
-```bash
-mvn clean install
-mvn spring-boot:run
+To use PostgreSQL instead, start the included container from the repository root:
+
+```sh
+docker compose up -d postgres
+cd messaging-backend
+SPRING_DATASOURCE_PASSWORD=postgres123 FIREBASE_ENABLED=false mvn spring-boot:run
 ```
 
-Backend runs on: `http://localhost:8080`
+`postgres123` is the Compose file's local default, not a deployment password. If you override the container's credentials, set the matching `SPRING_DATASOURCE_*` variables for the backend.
 
-### Android Setup
+The REST API runs at `http://localhost:8080/api`. Check startup with:
 
-1. **Navigate to Android project**
-```bash
-cd messaging-android
+```sh
+curl http://localhost:8080/api/v1/health
 ```
 
-2. **Open in Android Studio**
-```bash
-Android Studio > File > Open > messaging-android
-```
-
-3. **Sync Gradle** and run on emulator/device
-
-### Firebase Cloud Messaging setup
-
-Push notifications require credentials from the same Firebase project on Android and the backend.
-
-1. Create/select a Firebase project and add Android app ID `com.messaging`.
-2. Download its `google-services.json` into `messaging-android/app/` and rebuild. The Google
-   Services Gradle plugin is already configured.
-3. Set `FIREBASE_SERVICE_ACCOUNT_JSON` to the service-account JSON, or set
-   `GOOGLE_APPLICATION_CREDENTIALS` to its file path (keep credentials out of git).
-   Firebase initializes during Spring startup; missing or invalid credentials fail startup when
-   push is enabled. For local work without push, use the `dev` profile or explicitly set
-   `FIREBASE_ENABLED=false`. Disabled push is logged as skipped, never as a successful send.
-4. Test on a physical device or an AVD image labeled **Google Play** / **Google APIs**. A plain
-   system-image emulator cannot obtain an FCM registration token.
-
-### Access
-
-- **Backend API**: `http://localhost:8080/api`
-- **Swagger Docs**: `http://localhost:8080/swagger-ui.html`
-- **Database**: `localhost:5432` (postgres/postgres123)
-
-## 📚 API Documentation
-
-See [API.md](docs/API.md) for complete REST API documentation.
-
-### Authentication Endpoints
-```
-POST   /api/v1/auth/register      # Register new user
-POST   /api/v1/auth/login         # Login with credentials
-POST   /api/v1/auth/refresh-token # Refresh access token
-POST   /api/v1/auth/logout        # Logout user
-```
-
-### Chat Endpoints
-```
-GET    /api/v1/chats              # Get all chats
-POST   /api/v1/chats/{id}/messages   # Send message
-GET    /api/v1/chats/{id}/messages   # Get chat history
-```
-
-### WebSocket
-```
-WebSocket: ws://localhost:8080/ws/chat?token=JWT_TOKEN
-```
-
-## 🎓 Learning Path
-
-This project is structured as a **12-week tutorial** with clear milestones:
-
-1. **Milestone 1**: Project Setup & Infrastructure ✅
-2. **Milestone 2**: Authentication System
-3. **Milestone 3**: One-to-One Chat (REST)
-4. **Milestone 4**: WebSocket Integration
-5. **Milestone 5**: Group Chat
-6. **Milestone 6**: Media Sharing
-7. **Milestone 7**: Push Notifications
-8. **Milestone 8**: Message Search
-9. **Milestone 9**: Offline Support & Sync
-10. **Milestone 10**: Advanced Features
-11. **Milestone 11**: Security & Testing
-12. **Milestone 12**: Deployment & Documentation
-
-Each milestone includes:
-- Architecture explanation
-- Production-quality code
-- Comprehensive testing
-- Clear learning objectives
-
-## 🧪 Testing
-
-### Backend
-```bash
-# Run all tests
-mvn test
-
-# Run specific test class
-mvn test -Dtest=AuthServiceTest
-```
+The WebSocket endpoint is `/api/ws`. Application routes are defined in [the controllers](messaging-backend/src/main/java/com/messaging/presentation/controller).
 
 ### Android
-```bash
-# Unit tests
-./gradlew test
 
-# Instrumentation tests
-./gradlew connectedAndroidTest
+Open `messaging-android` in Android Studio and set its Gradle JDK to 17.
+
+Register an Android app with package name `com.messaging` in your Firebase project. Put its `google-services.json` in `messaging-android/app/`. Use a device or emulator with Google Play services to test push notifications.
+
+The checked-in [network constants](messaging-android/app/src/main/java/com/messaging/util/Constants.kt) point to the hosted backend. To use a local server from the Android emulator, change all three values:
+
+```kotlin
+const val BASE_URL = "http://10.0.2.2:8080/api/"
+const val WS_BASE_URL = "ws://10.0.2.2:8080/api/ws"
+const val ATTACHMENT_BASE_URL = "http://10.0.2.2:8080/api"
 ```
 
-## 📖 Documentation
+For a physical phone, use your computer's reachable LAN address instead of `10.0.2.2`. Use HTTPS and WSS for a hosted server.
 
-- [Complete Architecture Design](docs/ARCHITECTURE.md)
-- [Database Schema](docs/DATABASE.md)
-- [API Reference](docs/API.md)
-- [WebSocket Design](docs/WEBSOCKET.md)
-- [Setup & Deployment Guide](docs/SETUP.md)
-- [Security & Best Practices](docs/SECURITY.md)
+Build a debug APK:
 
-## 🔐 Security
+```sh
+cd messaging-android
+./gradlew :app:assembleDebug
+```
 
-- ✅ HTTPS/TLS only
-- ✅ JWT authentication with refresh tokens
-- ✅ BCrypt password hashing (12 rounds)
-- ✅ SQL injection prevention (JPA)
-- ✅ Input validation on all endpoints
-- ✅ Rate limiting (future implementation)
-- ✅ Secure storage (EncryptedSharedPreferences)
-- ✅ CORS protection
-- ⏳ E2EE with Signal Protocol (Phase 2)
+The APK is written to `messaging-android/app/build/outputs/apk/debug/app-debug.apk`.
 
-## 📞 Support
+## Backend configuration
 
-For issues, questions, or contributions:
-1. Open an issue on GitHub
-2. Follow coding standards (Clean Code principles)
-3. Write tests for new features
-4. Submit pull request with clear description
+Set deployment values in the host's environment settings. Keep server credentials out of the repository and the Android app.
 
-## 📄 License
+| Variable | Purpose |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL, including the provider's SSL settings |
+| `SPRING_DATASOURCE_USERNAME` | Database user |
+| `SPRING_DATASOURCE_PASSWORD` | Database password |
+| `JWT_SECRET` | A strong signing secret; replace the development default |
+| `FIREBASE_ENABLED` | Set to `false` to run without push notifications |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Firebase service-account JSON for server-side push |
+| `SUPABASE_URL` | Supabase project URL, not its dashboard URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side service-role key used by the storage adapter |
+| `SUPABASE_STORAGE_BUCKET` | Attachment bucket name; defaults to `chime-attachments` |
+| `PORT` | HTTP port; defaults to `8080` |
 
-Open source for educational purposes
+Firebase credentials on the server must belong to the same project as the Android configuration. The server also supports `GOOGLE_APPLICATION_CREDENTIALS` pointing to a credentials file. With push enabled, missing or invalid credentials prevent startup.
 
----
+The [backend Dockerfile](messaging-backend/Dockerfile) builds the server and runs it with a bounded JVM heap. Use `messaging-backend` as the Docker build context. Database schema updates currently use Hibernate's `ddl-auto=update`; review schema changes and back up the database before deploying them.
 
-## Durable attachment storage (Supabase Free)
+### Attachment storage and privacy
 
-The local upload directory is temporary on Render Free. Restarts and deployments can erase
-files while their message records remain. Existing erased files must be resent.
+Create a **private** Supabase bucket named `chime-attachments` and configure the three storage variables above. If you restrict allowed MIME types in the bucket, include every file type you intend to send, including Excel. The bucket's size limit must also accommodate the app's uploads.
 
-1. Create a Supabase **Free** project. Do not upgrade or enable paid services.
-2. In Storage, create a **private** bucket named `chime-attachments` (10 MB file limit).
-3. In Render's backend Environment settings, add:
-   - `SUPABASE_URL`: the project's HTTPS URL.
-   - `SUPABASE_SERVICE_ROLE_KEY`: the legacy service-role key, kept only on the backend.
-   - `SUPABASE_STORAGE_BUCKET`: `chime-attachments`.
-4. Deploy the latest backend. Send a new photo, save/open it, then restart the backend and
-   confirm that it still opens. A local test covers the adapter, but this live check requires
-   your project and credentials.
+Without Supabase configuration, uploads are saved to `volume/uploads` relative to the server's working directory. This is useful locally, but files on a temporary hosting disk can disappear after a restart or deployment. Message records alone cannot recover those files.
 
-Do not put the service-role key in Android, Git, or chat. No public bucket or anonymous
-upload policy is needed. Downloads keep the existing attachment URLs through our backend, but now require a valid
-Chime login and conversation membership. New uploads are bound to their uploader so another
-account cannot claim a known file URL. Profile photos remain visible to signed-in users.
-Deploy this backend together with the updated APK: old clients that omit authentication on
-image/download requests will receive HTTP 401. The private Supabase bucket must remain private;
-public bucket URLs would bypass the backend's access checks. This is access control, not
-end-to-end encryption; project administrators can still access stored files.
-A configured cloud upload failure never falls back to temporary disk. If configuration is
-absent, local storage remains available for development and old deployments.
+Chime serves attachments through authenticated backend routes. Downloads require conversation access, and uploads are associated with their sender. Profile pictures are available to signed-in users. Update the backend and APK together: older clients that omit authentication on downloads will be rejected.
 
-The Free plan currently includes 1 GB storage and has bandwidth/activity limits; check
-https://supabase.com/pricing before setup. Staying on Free avoids paid overages, but capacity
-limits can stop uploads. This is not unlimited storage. No paid plan is required by this code.
+This is **not end-to-end encryption**. Server and Supabase project administrators can access stored files. A signed URL generated in the Supabase dashboard grants temporary access to anyone holding the complete link, including in an incognito window. Keep the bucket private so public storage URLs cannot bypass Chime's access checks.
+
+### Hosting limits
+
+The project can be configured with free hosting tiers, but availability and storage are still subject to provider limits. The [keep-warm workflow](.github/workflows/keep-warm.yml) calls the health endpoint periodically. Scheduled pings are not a guarantee of continuous uptime; delays, restarts, and cold starts still need to be handled by the app.
+
+## Checks
+
+Backend tests:
+
+```sh
+mvn -f messaging-backend/pom.xml test
+```
+
+Android unit tests and debug build:
+
+```sh
+cd messaging-android
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+Before deploying messaging or attachment changes, also test with two accounts on devices: send and receive messages, reconnect after losing connectivity, and upload, open, and save an attachment. Unit tests do not verify the live Firebase, Render, or Supabase configuration.
+
+For a bug report, include the steps, app version or commit, and exact error. Do not include passwords, access tokens, service keys, or signed attachment URLs.
