@@ -28,12 +28,14 @@ class GroupEndpointSecurityTest {
 
     @org.springframework.boot.test.web.server.LocalServerPort int port;
     @MockBean JwtProvider jwt;
+    @MockBean com.messaging.infrastructure.repository.SessionRepository sessions;
     @MockBean CustomUserDetailsService users;
     @MockBean GroupService groups;
     @MockBean com.messaging.application.service.AttachmentAccessService attachmentAccess;
     @MockBean com.messaging.infrastructure.storage.SupabaseAttachmentStorage storage;
 
     @BeforeEach void authenticate() {
+        when(sessions.existsByToken("test-access")).thenReturn(true);
         when(jwt.validateAccessToken("test-access")).thenReturn(true);
         when(jwt.getUserIdFromToken("test-access")).thenReturn(7L);
         when(users.loadUserById(7L)).thenReturn(new CustomUserPrincipal(
@@ -46,6 +48,12 @@ class GroupEndpointSecurityTest {
         if (authenticated) builder.header("Authorization", "Bearer test-access");
         var response = java.net.http.HttpClient.newHttpClient().send(builder.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
         return HttpStatusCode.valueOf(response.statusCode());
+    }
+
+    @Test void revokedAccessTokenIsRejected() throws Exception {
+        when(sessions.existsByToken("test-access")).thenReturn(false);
+        assertThat(put("/api/v1/groups/10/members/8/admin?admin=true", true)).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(groups);
     }
 
     @Test void missingRouteKeeps404InsteadOfClaimingTokenIsMissing() throws Exception {

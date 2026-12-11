@@ -40,6 +40,16 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final DeliveryStatusRepository deliveryStatusRepository;
     private final com.messaging.infrastructure.repository.UserSettingsRepository userSettingsRepository;
     private final ChatRepository chatRepository;
+    private final com.messaging.infrastructure.repository.SessionRepository sessions;
+
+    @org.springframework.transaction.event.TransactionalEventListener
+    public void passwordReset(com.messaging.application.service.PasswordRecoveryService.ResetEvent event) {
+        var socket = userSessions.get(event.userId());
+        if (socket != null) {
+            try { socket.close(CloseStatus.POLICY_VIOLATION); }
+            catch (IOException e) { log.warn("Could not close revoked socket for user {}", event.userId()); }
+        }
+    }
 
     // Thread-safe map of active WebSocket connections
     private static final Map<Long, WebSocketSession> userSessions = new ConcurrentHashMap<>();
@@ -76,6 +86,11 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
         Long senderId = (Long) session.getAttributes().get("userId");
         if (senderId == null) return;
+        String accessToken = (String) session.getAttributes().get("accessToken");
+        if (accessToken == null || !sessions.existsByToken(accessToken)) {
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
+        }
 
         String payloadStr = message.getPayload();
         WebSocketMessage wsMessage = objectMapper.readValue(payloadStr, WebSocketMessage.class);

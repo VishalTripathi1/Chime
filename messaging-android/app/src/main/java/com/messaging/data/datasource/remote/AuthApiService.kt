@@ -10,6 +10,12 @@ import retrofit2.http.*
  * AuthApiService - Retrofit endpoints for authentication
  */
 interface AuthApiService {
+    @POST("v1/auth/forgot-password")
+    suspend fun requestPasswordReset(@Body request: Map<String, String>): Response<Map<String, String>>
+
+    @POST("v1/auth/reset-password")
+    suspend fun resetPassword(@Body request: Map<String, String>): Response<Map<String, String>>
+
 
     @POST("v1/auth/register")
     suspend fun register(

@@ -14,6 +14,7 @@ import java.util.Optional;
 public interface SessionRepository extends JpaRepository<Session, Long> {
 
     Optional<Session> findByToken(String token);
+    boolean existsByToken(String token);
 
     Optional<Session> findByRefreshToken(String refreshToken);
 

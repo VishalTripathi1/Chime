@@ -37,6 +37,8 @@ fun LoginScreen(
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showRecovery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (showRecovery) PasswordRecoveryDialog(onDismiss = { showRecovery = false })
 
     val uiState by viewModel.uiState.collectAsState()
 
@@ -154,6 +156,10 @@ fun LoginScreen(
                     unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
                 )
             )
+
+            TextButton(onClick = { showRecovery = true }, enabled = uiState !is AuthUiState.Loading) {
+                Text("Forgot password?")
+            }
 
             Button(
                 onClick = { viewModel.login(username, password) },

@@ -24,6 +24,7 @@ import java.io.IOException;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtProvider jwtProvider;
+    private final com.messaging.infrastructure.repository.SessionRepository sessions;
     private final CustomUserDetailsService customUserDetailsService;
 
     @Override
@@ -32,7 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String jwt = getJwtFromRequest(request);
 
-            if (StringUtils.hasText(jwt) && jwtProvider.validateAccessToken(jwt)) {
+            if (StringUtils.hasText(jwt) && jwtProvider.validateAccessToken(jwt) && sessions.existsByToken(jwt)) {
                 Long userId = jwtProvider.getUserIdFromToken(jwt);
 
                 if (userId != null) {

@@ -23,6 +23,7 @@ import java.util.Map;
 public class AuthHandshakeInterceptor implements HandshakeInterceptor {
 
     private final JwtProvider jwtProvider;
+    private final com.messaging.infrastructure.repository.SessionRepository sessions;
 
     @Override
     public boolean beforeHandshake(ServerHttpRequest request,
@@ -41,12 +42,13 @@ public class AuthHandshakeInterceptor implements HandshakeInterceptor {
                 }
             }
 
-            if (StringUtils.hasText(token) && jwtProvider.validateAccessToken(token)) {
+            if (StringUtils.hasText(token) && jwtProvider.validateAccessToken(token) && sessions.existsByToken(token)) {
 
                 Long userId = jwtProvider.getUserIdFromToken(token);
 
                 if (userId != null) {
                     attributes.put("userId", userId);
+                    attributes.put("accessToken", token);
                     attributes.put("username", jwtProvider.getUsernameFromToken(token));
 
                     log.info("WebSocket connected for user {}", userId);

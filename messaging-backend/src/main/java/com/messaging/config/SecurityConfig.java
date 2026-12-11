@@ -49,6 +49,7 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.POST, "/v1/auth/register").permitAll()
                 .requestMatchers(HttpMethod.POST, "/v1/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/v1/auth/forgot-password", "/v1/auth/reset-password").permitAll()
                 .requestMatchers(HttpMethod.POST, "/v1/auth/refresh-token").permitAll()
                 .requestMatchers(HttpMethod.POST, "/v1/auth/validate-token").permitAll()
                 .requestMatchers("/v1/health").permitAll()

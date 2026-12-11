@@ -14,7 +14,7 @@ The app is still under development. The focus is on getting everyday messaging r
 - Saved conversations through Room, with synchronization after reconnecting and older history loaded on scroll.
 - Firebase push notifications, profile pictures, and light and dark themes.
 
-Voice and video calls, password recovery, biometric locking, and end-to-end encryption are not implemented.
+Voice and video calls, biometric locking, and end-to-end encryption are not implemented. Email password recovery requires the Gmail setup below.
 
 ## How it fits together
 
@@ -113,6 +113,25 @@ Set deployment values in the host's environment settings. Keep server credential
 Firebase credentials on the server must belong to the same project as the Android configuration. The server also supports `GOOGLE_APPLICATION_CREDENTIALS` pointing to a credentials file. With push enabled, missing or invalid credentials prevent startup.
 
 The [backend Dockerfile](messaging-backend/Dockerfile) builds the server and runs it with a bounded JVM heap. Use `messaging-backend` as the Docker build context. Database schema updates currently use Hibernate's `ddl-auto=update`; review schema changes and back up the database before deploying them.
+
+### Password recovery email
+
+The login screen's **Forgot password?** flow sends an eight-digit code through the Gmail HTTPS API. Codes expire after ten minutes, can be used once, and allow five attempts. Requests are limited to three per account per hour, with a sixty-second cooldown and a global thirty-requests-per-hour budget per server process. Account limits are stored in PostgreSQL; the global budget resets when the server restarts.
+
+Configure these backend environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `GMAIL_SENDER` | The authorized sender account, currently `chime.app.in@gmail.com` |
+| `GMAIL_CLIENT_ID` | Google OAuth client ID |
+| `GMAIL_CLIENT_SECRET` | OAuth client secret |
+| `GMAIL_REFRESH_TOKEN` | Offline authorization for that sender, with only the `gmail.send` scope |
+
+Enable Gmail API in a Google Cloud project and authorize the sender using an OAuth client you control. Keep the client secret and refresh token in the server environment. Do not put them in the APK or repository. Google OAuth Playground can be used with your own client credentials for the initial authorization; its callback URL is `https://developers.google.com/oauthplayground`.
+
+Check the OAuth app's publishing/audience settings before relying on it: external apps in Testing normally receive refresh tokens that expire after seven days for Gmail scopes. Use Google's supported personal-use or production configuration for a lasting setup. Keep billing disabled for this project's no-paid-services requirement, and stay within the provider's no-charge sending limits.
+
+Without the OAuth credentials, recovery returns an explicit unavailable response. With credentials configured, it gives the same response for registered and unknown emails. A successful reset revokes stored sessions and closes the current WebSocket. Email delivery and a full reset still need verification against the configured Google account after deployment.
 
 ### Attachment storage and privacy
 
