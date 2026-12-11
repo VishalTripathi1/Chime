@@ -215,31 +215,37 @@ fun ChatScreen(
 
     // Staged attachment: picking a file no longer sends it immediately. Instead it's held here
     // so the user can review it - and remove it via the "x" button - before it's actually sent.
-    var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
+    var pendingAttachment by rememberSaveable(viewModel.chatId, stateSaver = androidx.compose.runtime.saveable.listSaver<PendingAttachment?, String>(
+        save = { item -> item?.let { listOf(it.uri.toString(), it.fileName, it.mimeType, it.messageType) } ?: emptyList() },
+        restore = { if (it.size == 4) PendingAttachment(Uri.parse(it[0]), it[1], it[2], it[3]) else null }
+    )) { mutableStateOf<PendingAttachment?>(null) }
     var showLargeProfilePhoto by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recordingSeconds by remember { mutableStateOf(0) }
 
+    val cameraScope = rememberCoroutineScope()
+    var preparingPhoto by remember { mutableStateOf(false) }
     fun stageCameraPhoto(file: File) {
-        val source = BitmapFactory.decodeFile(file.absolutePath) ?: return
-        val matrix = Matrix()
-        when (ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        preparingPhoto = true
+        cameraScope.launch {
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    com.messaging.util.CameraPhotos.prepare(file)
+                }
+                pendingAttachment = PendingAttachment(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", prepared), prepared.name, "image/jpeg", "IMAGE")
+                try {
+                    withContext(Dispatchers.IO) { com.messaging.util.CameraPhotos.saveToGallery(context, prepared) }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Toast.makeText(context, "Photo is ready to send, but couldn't be saved to gallery.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Toast.makeText(context, "Couldn't prepare the photo. Please try again.", Toast.LENGTH_LONG).show()
+            } finally { preparingPhoto = false }
         }
-        val oriented = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
-        val scale = minOf(1f, 1920f / maxOf(oriented.width, oriented.height).toFloat())
-        val resized = if (scale < 1f) Bitmap.createScaledBitmap(oriented, (oriented.width * scale).toInt(), (oriented.height * scale).toInt(), true) else oriented
-        FileOutputStream(file).use { output -> resized.compress(Bitmap.CompressFormat.JPEG, 90, output) }
-        if (resized !== oriented) resized.recycle()
-        if (oriented !== source) oriented.recycle()
-        source.recycle()
-        pendingAttachment = PendingAttachment(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file), file.name, "image/jpeg", "IMAGE")
     }
 
     fun stopRecording() {
@@ -271,15 +277,20 @@ fun ChatScreen(
         recordingSeconds = 0
     }
 
-    var cameraFile by remember { mutableStateOf<File?>(null) }
+    var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
-        val file = cameraFile
-        if (captured && file != null) stageCameraPhoto(file) else file?.delete()
+        val file = cameraPath?.let(::File)
+        if (captured && file != null && file.length() > 0) stageCameraPhoto(file)
+        else {
+            file?.delete()
+            if (captured) Toast.makeText(context, "Camera did not save the photo. Please retry.", Toast.LENGTH_LONG).show()
+        }
+        cameraPath = null
     }
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
-            cameraFile = file
+            cameraPath = file.absolutePath
             cameraLauncher.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
         }
     }
@@ -555,6 +566,8 @@ fun ChatScreen(
                 }
             }
 
+            if (preparingPhoto) LinearProgressIndicator(Modifier.fillMaxWidth())
+
             // Pending attachment preview - lets the user remove a wrongly-picked file before sending
             pendingAttachment?.let { attachment ->
                 Row(
@@ -566,11 +579,10 @@ fun ChatScreen(
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AttachFile,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                    if (attachment.messageType == "IMAGE") {
+                        AsyncImage(model = attachment.uri, contentDescription = "Photo ready to send",
+                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                    } else Icon(Icons.Default.AttachFile, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -581,7 +593,7 @@ fun ChatScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = attachment.messageType,
+                            text = "Ready · tap Send",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -635,12 +647,13 @@ fun ChatScreen(
                             leadingIcon = { Icon(Icons.Default.CameraAlt, null) },
                             onClick = {
                                 attachmentMenuOpen = false
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+                                    (Build.VERSION.SDK_INT >= 29 || ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED)) {
                                     val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
-                                    cameraFile = file
+                                    cameraPath = file.absolutePath
                                     cameraLauncher.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
                                 } else {
-                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    cameraPermissionLauncher.launch(if (Build.VERSION.SDK_INT < 29) arrayOf(Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE) else arrayOf(Manifest.permission.CAMERA))
                                 }
                             }
                         )
@@ -702,7 +715,7 @@ fun ChatScreen(
                             textState = ""
                         }
                     },
-                    enabled = !isBlocked && !isRecording && !sendingMedia && (textState.isNotBlank() || pendingAttachment != null),
+                    enabled = !preparingPhoto && !isBlocked && !isRecording && !sendingMedia && (textState.isNotBlank() || pendingAttachment != null),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(MaterialTheme.colorScheme.primary),
