@@ -985,10 +985,10 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun uploadAttachment(fileBytes: ByteArray, fileName: String, mimeType: String): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
+    override suspend fun uploadAttachment(fileBytes: ByteArray, fileName: String, mimeType: String, onProgress: (Int) -> Unit): Result<Map<String, Any>> = withContext(Dispatchers.IO) {
         try {
             val mediaType = mimeType.toMediaTypeOrNull()
-            val requestBody = fileBytes.toRequestBody(mediaType)
+            val requestBody = com.messaging.util.UploadBody(fileBytes, mediaType, onProgress)
             val bodyPart = MultipartBody.Part.createFormData("file", fileName, requestBody)
             val response = chatApiService.uploadAttachment(bodyPart)
             val body = response.body()

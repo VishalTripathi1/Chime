@@ -157,6 +157,7 @@ fun ChatScreen(
     val isBlocked by viewModel.isBlocked.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val sendingMedia by viewModel.sendingMedia.collectAsState()
+    val mediaSendStatus by viewModel.mediaSendStatus.collectAsState()
     val loadingOlder by viewModel.loadingOlder.collectAsState()
     val hasOlder by viewModel.hasOlder.collectAsState()
     val snackbarHost = remember { SnackbarHostState() }
@@ -593,7 +594,7 @@ fun ChatScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Ready · tap Send",
+                            text = if (sendingMedia) mediaSendStatus else "Ready · tap Send",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

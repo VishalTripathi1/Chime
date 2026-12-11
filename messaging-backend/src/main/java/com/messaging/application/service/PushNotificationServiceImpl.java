@@ -94,8 +94,18 @@ public class PushNotificationServiceImpl implements PushNotificationService {
                         .putAllData(payload)
                         .build();
 
-                String response = messaging.send(fcmMessage);
-                log.info("Successfully sent FCM message to Device {}, response: {}", device.getDeviceId(), response);
+                // The message has already committed. Do not hold its HTTP response open
+                // while Firebase delivers the notification to another service.
+                var delivery = messaging.sendAsync(fcmMessage);
+                String deviceId = device.getDeviceId();
+                com.google.api.core.ApiFutures.addCallback(delivery, new com.google.api.core.ApiFutureCallback<String>() {
+                    @Override public void onSuccess(String response) {
+                        log.info("Successfully sent FCM message to Device {}, response: {}", deviceId, response);
+                    }
+                    @Override public void onFailure(Throwable error) {
+                        log.warn("FCM delivery failed for Device {}: {}", deviceId, error.getMessage());
+                    }
+                }, Runnable::run);
             } catch (Exception e) {
                 log.error("Failed to send FCM message to Device {}: {}", device.getDeviceId(), e.getMessage());
             }

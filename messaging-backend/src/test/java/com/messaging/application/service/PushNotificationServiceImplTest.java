@@ -55,13 +55,18 @@ class PushNotificationServiceImplTest {
         when(devices.findByUserIdAndIsActiveTrue(1L)).thenReturn(java.util.List.of(
                 com.messaging.domain.entity.Device.builder().deviceId("phone").fcmToken("token").build(),
                 com.messaging.domain.entity.Device.builder().deviceId("empty").fcmToken(" ").build()));
+        var delivery = com.google.api.core.SettableApiFuture.<String>create();
+        when(messaging.sendAsync(any(com.google.firebase.messaging.Message.class))).thenReturn(delivery);
         var service = new PushNotificationServiceImpl(provider, devices, settings);
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.initSynchronization();
         service.sendPushNotification(1L, "title", "body", Map.of("chatId", "2"));
         verifyNoInteractions(messaging, devices, settings);
         TransactionSynchronizationManager.getSynchronizations().get(0).afterCommit();
-        verify(messaging, times(1)).send(any(com.google.firebase.messaging.Message.class));
+        verify(messaging, times(1)).sendAsync(any(com.google.firebase.messaging.Message.class));
+        verify(messaging, never()).send(any(com.google.firebase.messaging.Message.class));
+        assertFalse(delivery.isDone(), "HTTP completion must not wait for push delivery");
+        assertDoesNotThrow(() -> delivery.setException(new IllegalStateException("late delivery failure")));
     }
 
     @Test

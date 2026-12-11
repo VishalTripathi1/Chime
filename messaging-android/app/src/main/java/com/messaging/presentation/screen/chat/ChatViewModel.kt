@@ -52,6 +52,8 @@ class ChatViewModel @Inject constructor(
     private var historySync: Job? = null
     private val _sendingMedia = MutableStateFlow(false)
     val sendingMedia = _sendingMedia.asStateFlow()
+    private val _mediaSendStatus = MutableStateFlow("")
+    val mediaSendStatus = _mediaSendStatus.asStateFlow()
 
     fun loadOlderMessages() {
         if (_loadingOlder.value || !_hasOlder.value) return
@@ -336,6 +338,7 @@ class ChatViewModel @Inject constructor(
                          type: String, caption: String, onQueued: () -> Unit = {}) {
         if (isBlocked.value || _sendingMedia.value) return
         _sendingMedia.value = true
+        _mediaSendStatus.value = "Preparing attachment…"
         viewModelScope.launch {
             try {
                 withTimeoutOrNull(3000) { chatReady.await() }
@@ -343,7 +346,11 @@ class ChatViewModel @Inject constructor(
                     context.contentResolver.openInputStream(uri)?.use { com.messaging.util.readAttachment(it) }
                         ?: error("Couldn't read this attachment")
                 }
-                val uploaded = chatRepository.uploadAttachment(bytes, fileName, mimeType).getOrThrow()
+                _mediaSendStatus.value = "Connecting to upload…"
+                val uploaded = chatRepository.uploadAttachment(bytes, fileName, mimeType) { percent ->
+                    _mediaSendStatus.value = if (percent < 100) "Uploading $percent%" else "Waiting for server to save attachment…"
+                }.getOrThrow()
+                _mediaSendStatus.value = "Sending message…"
                 val path = uploaded["filePath"] as? String ?: error("Upload returned no attachment")
                 val result = chatRepository.sendMessage(otherUserId, chatId, caption.trim(), type, path,
                     fileName, mimeType, (uploaded["fileSize"] as? Number)?.toLong() ?: bytes.size.toLong())
@@ -351,7 +358,7 @@ class ChatViewModel @Inject constructor(
                 result.onFailure { _errorMessage.value = "Message couldn't send. It will retry when connected." }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { _errorMessage.value = e.message ?: "Upload failed. Your attachment is still selected." }
-            finally { _sendingMedia.value = false }
+            finally { _sendingMedia.value = false; _mediaSendStatus.value = "" }
         }
     }
 

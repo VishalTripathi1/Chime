@@ -45,7 +45,7 @@ interface ChatRepository {
     // Group & Media support
     suspend fun createGroup(name: String, description: String, memberIds: List<Long>): Result<Unit>
     
-    suspend fun uploadAttachment(fileBytes: ByteArray, fileName: String, mimeType: String): Result<Map<String, Any>>
+    suspend fun uploadAttachment(fileBytes: ByteArray, fileName: String, mimeType: String, onProgress: (Int) -> Unit = {}): Result<Map<String, Any>>
     
     fun getGroupMessagesFlow(groupId: Long): Flow<List<Message>>
     
