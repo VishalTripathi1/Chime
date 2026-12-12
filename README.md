@@ -4,6 +4,10 @@ Chime is an Android messaging app built with Kotlin and Jetpack Compose, backed 
 
 The app is still under development. The focus is on getting everyday messaging right: reconnecting reliably, keeping saved chats available, and making attachments easy to send and open.
 
+[Website](https://vishaltripathi1.github.io/Chime/) · [Privacy policy](https://vishaltripathi1.github.io/Chime/privacy.html) · [Terms](https://vishaltripathi1.github.io/Chime/terms.html)
+
+The public pages live in `website/` and deploy to GitHub Pages when changed on `main`. They are hosted separately from the messaging backend.
+
 ## What it does
 
 - Private and group messaging over WebSockets, with REST APIs for history and account actions.
