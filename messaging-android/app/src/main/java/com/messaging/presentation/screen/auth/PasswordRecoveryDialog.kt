@@ -30,6 +30,13 @@ fun PasswordRecoveryDialog(onDismiss: () -> Unit, viewModel: PasswordRecoveryVie
                     OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true,
                         enabled = !state.busy && !state.codeRequested, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                     if (state.codeRequested) {
+                        Text("If this email is registered with Chime, a reset code will arrive shortly. No email? Check your spam folder or edit your email address.")
+                        TextButton(onClick = {
+                            viewModel.clear()
+                            code = ""
+                            password = ""
+                            confirm = ""
+                        }, enabled = !state.busy) { Text("Edit email") }
                         OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, label = { Text("8-digit code") },
                             singleLine = true, enabled = !state.busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         OutlinedTextField(password, { password = it }, label = { Text("New password") }, singleLine = true,
